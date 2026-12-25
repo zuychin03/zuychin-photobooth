@@ -6,6 +6,8 @@ const PAGE_CACHE = `pb-pages-${VERSION}`;
 const PACK_CACHE = `pb-assets-${self.PB_ASSET_PACK.version}`;
 const OFFLINE_URL = "/offline.html";
 const ICON_FILES = new Set(["/favicon-v2.svg", "/zuychin-logo.svg", "/icon-192-v2.png", "/icon-512-v2.png", "/icon-512-maskable-v2.png", "/apple-touch-icon-v2.png", "/badge-v2.png"]);
+// Browsers re-save these only when this file changes, so update the date with offline.html or an icon: 25/12/2026.
+// Leave VERSION alone for that: a bump empties PAGE_CACHE, and the booth won't open offline until the next online visit.
 const PRECACHE = [OFFLINE_URL, ...ICON_FILES];
 const PUBLIC_SHELLS = new Set(["/", "/booth", "/customize", "/projects"]);
 const STATIC_PREFIXES = ["/_next/static/", "/mediapipe/", "/models/", "/stickers/"];
