@@ -34,6 +34,7 @@
 - The scrollbar's 8px is held inside the page instead of a reserved gutter, so the background glow reaches the window's edge. Home no longer shifts while recent projects load.
 - Page entrances are shorter and don't blur. With reduced motion, the countdown, flash and strip print don't animate.
 - "Album" is now Vault or Shared Vault everywhere, and storage sizes read KB, MB and GB.
+- Button labels sit level with their icons. The font draws its letters about a pixel low, so every label moved up to match.
 
 ## Security fixes (unreleased)
 

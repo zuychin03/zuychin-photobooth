@@ -446,6 +446,9 @@ body:has(.booth-mode) .scroll-edge { display: none; }
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
+  /* Zen Maru Gothic sits low in its line. The padding lifts the label, and the margin keeps the icon where it was. */
+  padding-block-end: 0.1em;
+  & > svg { margin-block-start: 0.1em; }
   &:disabled, &[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 }
 
