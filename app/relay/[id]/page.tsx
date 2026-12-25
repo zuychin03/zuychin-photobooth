@@ -4,7 +4,7 @@ import { useAppNavigationGuard } from "@/components/AppNavigation";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Check, Clock, Loader2, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Clock, LoaderCircle, Trash2 } from "lucide-react";
 import { RelayOriginalRecovery } from "@/components/RelayOriginalRecovery";
 import { loadRelayOriginals, saveRelayOriginals } from "@/lib/relay-recovery";
 import { RoleCapture } from "@/components/RoleCapture";
@@ -148,7 +148,7 @@ function RelayAccountPage() {
   if (loading || !user || !checked) {
     return (
       <main className="flex min-h-dvh flex-1 items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground motion-reduce:animate-none" />
+        <LoaderCircle className="animate-spin text-muted-foreground motion-reduce:animate-none" />
       </main>
     );
   }
@@ -159,7 +159,7 @@ function RelayAccountPage() {
         <section className="panel flex flex-col items-center gap-4 p-6 text-center sm:p-8">
           <p className="font-display text-2xl">{error ?? "Relay not found"}</p>
           <button onClick={() => router.push("/timeline")} className="btn btn-primary">
-            Back to the album
+            Back to the Shared Vault
           </button>
         </section>
       </main>
@@ -198,10 +198,10 @@ function RelayAccountPage() {
       <section className="panel page-body flex flex-col items-center gap-4 p-6 text-center sm:p-8">
       {error && <p role="alert" className="text-sm font-bold text-destructive">{error}</p>}
       {cancelled ? (
-        <><p role="status">This relay was cancelled, and its photos will be cleaned up shortly.</p><button onClick={() => router.push("/timeline")} className="btn btn-quiet">Back to the album</button></>
+        <><p role="status">This relay was cancelled, and its photos will be cleaned up shortly.</p><button onClick={() => router.push("/timeline")} className="btn btn-quiet">Back to the Shared Vault</button></>
       ) : busy ? (
         <>
-          <Loader2 className="animate-spin text-muted-foreground motion-reduce:animate-none" />
+          <LoaderCircle className="animate-spin text-muted-foreground motion-reduce:animate-none" />
           <p className="text-sm font-bold text-muted-foreground">Putting your strip together…</p>
         </>
       ) : pendingFrames && relay.status !== "complete" ? (
@@ -220,7 +220,7 @@ function RelayAccountPage() {
               Open in editor
             </button>
             <button onClick={() => router.push("/timeline")} className="btn btn-plain">
-              Back to the album
+              Back to the Shared Vault
             </button>
           </div>
         </>

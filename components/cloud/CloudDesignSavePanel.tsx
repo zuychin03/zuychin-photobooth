@@ -87,7 +87,7 @@ export function CloudDesignSavePanel({ client, designs, view, disabled, onBusy, 
   });
   return <section aria-labelledby={`${id}-title`} aria-busy={busy} className="panel p-4 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3"><span className="glyph bg-[#0ea5e9]"><CloudUpload size={18} strokeWidth={2.25} aria-hidden /></span><h3 ref={heading} tabIndex={-1} id={`${id}-title`} className="font-display text-xl leading-tight outline-none">Save a design to the cloud</h3></div>
+      <div className="flex min-w-0 items-center gap-2.5"><CloudUpload size={18} strokeWidth={2.25} className="shrink-0 text-muted-foreground" aria-hidden /><h3 ref={heading} tabIndex={-1} id={`${id}-title`} className="font-display text-xl leading-tight outline-none">Save a design to the cloud</h3></div>
       {!busy && <button className="btn btn-plain min-h-10 text-sm" disabled={locked} onClick={() => void run(async () => { const next = await designs.list(); if (live.current) setRecords(next); })}><RefreshCw size={15} aria-hidden /> Refresh</button>}
     </div>
     <p className="mt-3 text-sm text-muted-foreground">Save your edits first. Cloud saves include everything in the project, like captions, edit history and old takes. {view.project.kind === "personal" ? "Only you can see it." : "Project members can see the uploaded photos."}</p>

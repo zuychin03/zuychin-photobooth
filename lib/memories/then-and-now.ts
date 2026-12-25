@@ -118,8 +118,28 @@ function comparison(ctx: CanvasRenderingContext2D, options: ThenNowComparisonOpt
 function background(ctx: CanvasRenderingContext2D, width: number, height: number) {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; ctx.filter = "none"; ctx.fillStyle = "#f5f1eb"; ctx.fillRect(0, 0, width, height);
 }
+function fontVar(name: string, fallback: string): string {
+  if (typeof document === "undefined") return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value ? `${value}, ${fallback}` : fallback;
+}
+function caption(prefix: "Then" | "Now", value: string | null): string {
+  return date(value) === null ? prefix : `${prefix} · ${thenNowDateLabel(value)}`;
+}
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, font: number) {
-  ctx.fillStyle = "#342b2b"; ctx.font = `${font}px sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(text, x, y, maxWidth);
+  ctx.fillStyle = "#2f2725";
+  ctx.font = `${font}px ${fontVar("--font-fraunces", "Georgia, serif")}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(text, x, y, maxWidth);
+}
+function photoFrame(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
+  if (typeof ctx.strokeRect !== "function") return;
+  ctx.save();
+  ctx.strokeStyle = "rgba(47, 39, 37, 0.14)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, width, height);
+  ctx.restore();
 }
 function stripLabel(plan: ThenNowPlan): string {
   const crop = plan.reference.crop;
@@ -132,8 +152,10 @@ export function drawThenNowComparison(ctx: CanvasRenderingContext2D, reference: 
     background(ctx, width, height);
     draw(ctx, reference, p.reference.crop, p.alignment, { x: margin, y: margin, width: panel, height: photoHeight });
     draw(ctx, current, null, now, { x: margin * 2 + panel, y: margin, width: panel, height: photoHeight });
-    label(ctx, `Then · ${thenNowDateLabel(p.reference.date)}`, margin, captionY, panel, font);
-    label(ctx, `Now · ${thenNowDateLabel(options.currentDate)}`, margin * 2 + panel, captionY, panel, font);
+    photoFrame(ctx, margin, margin, panel, photoHeight);
+    photoFrame(ctx, margin * 2 + panel, margin, panel, photoHeight);
+    label(ctx, caption("Then", p.reference.date), margin, captionY, panel, font);
+    label(ctx, caption("Now", options.currentDate), margin * 2 + panel, captionY, panel, font);
     if (p.reference.provenance.kind.endsWith("strip")) label(ctx, stripLabel(p), margin, captionY + font * 1.5, panel, font);
   } finally { ctx.restore(); }
 }
@@ -144,7 +166,8 @@ export function drawThenNowAlternatingFrame(ctx: CanvasRenderingContext2D, refer
   try {
     background(ctx, width, height);
     draw(ctx, old ? reference : current, old ? p.reference.crop : null, old ? p.alignment : now, { x: margin, y: margin, width: panel, height: photoHeight });
-    label(ctx, `${old ? "Then" : "Now"} · ${thenNowDateLabel(old ? p.reference.date : options.currentDate)}`, margin, captionY, panel, font);
+    photoFrame(ctx, margin, margin, panel, photoHeight);
+    label(ctx, caption(old ? "Then" : "Now", old ? p.reference.date : options.currentDate), margin, captionY, panel, font);
     if (old && p.reference.provenance.kind.endsWith("strip")) label(ctx, stripLabel(p), margin, captionY + font * 1.5, panel, font);
   } finally { ctx.restore(); }
 }

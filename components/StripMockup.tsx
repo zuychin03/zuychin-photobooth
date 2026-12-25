@@ -9,9 +9,11 @@ const TONES = [
 export function StripMockup({
   tilt,
   className = "",
+  dateClassName = "",
 }: {
   tilt: number;
   className?: string;
+  dateClassName?: string;
 }) {
   return (
     <div
@@ -26,9 +28,9 @@ export function StripMockup({
           style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
         />
       ))}
-      <div className="flex items-center justify-center pb-1 pt-0.5">
-        <span className="text-[9px] italic font-bold tracking-widest text-[#ff9d45]">
-        26·12·2025
+      <div className="flex h-5 items-center justify-center pb-1 pt-0.5">
+        <span className={`text-[9px] italic font-bold tracking-widest text-[#ff9d45] ${dateClassName}`}>
+          26·12·2025
         </span>
       </div>
     </div>

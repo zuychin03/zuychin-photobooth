@@ -33,7 +33,7 @@ export function HelpTooltip({ label, children, className = "" }: Props) {
     if (typeof HTMLElement.prototype.showPopover !== "function") {
       setPortalRoot(trigger.current.closest("dialog[open]") ?? document.body);
       const computed = getComputedStyle(trigger.current);
-      const variables: Record<string, string> = { fontFamily: computed.fontFamily };
+      const variables: Record<string, string> = {};
       for (const name of ["--card", "--foreground", "--border", "--glass-fill-strong", "--glass-edge", "--glass-stroke", "--glass-shadow"]) variables[name] = computed.getPropertyValue(name);
       setTheme(variables as CSSProperties);
     }
@@ -57,10 +57,13 @@ export function HelpTooltip({ label, children, className = "" }: Props) {
     const below = top + height - rect.bottom - 16, above = rect.top - top - 16;
     const useBelow = popup.scrollHeight <= below || below >= above;
     popup.style.maxHeight = `${Math.max(40, useBelow ? below : above)}px`;
-    const size = popup.getBoundingClientRect();
+    // Layout size: the entry animation scales the bounding box.
+    const size = { width: popup.offsetWidth, height: popup.offsetHeight };
+    const popupLeft = Math.max(left + 12, Math.min(rect.left + rect.width / 2 - size.width / 2, left + width - size.width - 12));
+    const popupTop = useBelow ? rect.bottom + 10 : Math.max(top + 12, rect.top - size.height - 10);
     Object.assign(popup.style, {
-      left: `${Math.max(left + 12, Math.min(rect.left + rect.width / 2 - size.width / 2, left + width - size.width - 12))}px`,
-      top: `${useBelow ? rect.bottom + 8 : Math.max(top + 12, rect.top - size.height - 8)}px`,
+      left: `${popupLeft}px`,
+      top: `${popupTop}px`,
       visibility: "visible",
     });
   }, [close]);
@@ -100,13 +103,13 @@ export function HelpTooltip({ label, children, className = "" }: Props) {
   useEffect(() => cancelHide, [cancelHide]);
 
   const popup = open ? <span ref={bubble} id={id} role="tooltip" popover={portalRoot ? undefined : "manual"}
-    className="glass-strong m-0 overflow-y-auto rounded-2xl border-0 px-3.5 py-3 text-left text-sm leading-relaxed font-medium tracking-normal whitespace-normal text-foreground normal-case"
+    className="glass-strong m-0 overflow-y-auto rounded-2xl border-0 px-3.5 py-3 text-left font-sans text-sm leading-relaxed font-medium tracking-normal text-wrap whitespace-normal text-foreground normal-case [font-size-adjust:none]"
     style={{ ...theme, position: "fixed", inset: "auto", zIndex: 1100, display: "block", visibility: "hidden", overflowWrap: "anywhere" }}
     onPointerEnter={cancelHide} onPointerLeave={leave}>{children}</span> : null;
 
   return <span className={`inline-flex shrink-0 align-middle ${className}`}>
     <button ref={trigger} type="button" aria-label={label} aria-describedby={open ? id : undefined} aria-expanded={open}
-      className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition hover:bg-foreground/8 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
+      className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-foreground/8 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
       onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") show(); }}
       onPointerLeave={leave}
       onFocus={event => { if (event.currentTarget.matches(":focus-visible")) show(); }}

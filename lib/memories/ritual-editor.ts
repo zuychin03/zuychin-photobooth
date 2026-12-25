@@ -44,7 +44,7 @@ export function ritualInstant(instant: string, zone: string): string {
 }
 export function ritualError(error: unknown): string {
   const code = error && typeof error === "object" && "code" in error ? error.code : "";
-  if (code === "account_changed" || code === "access_denied") return "You can't manage these reminders anymore. Check your pairing in your album.";
+  if (code === "account_changed" || code === "access_denied") return "You can't manage these reminders anymore. Check your pairing in your Shared Vault.";
   if (code === "unavailable") return "Couldn't load rituals right now. Refresh before making another change.";
   if (code === "capacity") return "You already have 20 rituals. Delete one to add another.";
   if (code === "conflict" || code === "schedule_changed") return "This reminder changed. Refresh and check it before trying again.";

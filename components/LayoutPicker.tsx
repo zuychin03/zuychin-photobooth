@@ -46,7 +46,7 @@ export function LayoutPicker({ layouts, value, onChange, label, disabled = false
           </div>
         </div>
       )}
-      <div role="group" aria-label={label} className={`grid gap-2 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+      <div role="group" aria-label={label} className={`grid gap-2 ${columns === 2 || visible.length === 2 || visible.length === 4 ? "grid-cols-2" : visible.length === 1 ? "max-w-[10rem] grid-cols-1" : "grid-cols-3"}`}>
         {visible.map(layout => {
           const selected = layout.id === value;
           return (
@@ -59,7 +59,7 @@ export function LayoutPicker({ layouts, value, onChange, label, disabled = false
               className={`flex min-w-0 flex-col items-center gap-2 rounded-2xl px-2 py-3 text-center disabled:opacity-60 ${selected ? "bg-accent/15 text-foreground shadow-[inset_0_0_0_2px_var(--accent)]" : "bg-muted text-muted-foreground"}`}
             >
               <LayoutGlyph layout={layout} selected={selected} />
-              <span className="text-xs leading-tight font-bold">{layout.name}</span>
+              <span className="text-xs leading-tight font-bold whitespace-nowrap">{layout.name}</span>
               <span className="text-[0.6875rem] tabular-nums">{layoutMeta(layout, asynchronous)}</span>
             </button>
           );

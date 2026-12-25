@@ -20,7 +20,7 @@ import { useEventHostTask } from "./useEventHostTask";
 export function EventHostWorkspace({ client, exportClient, reviewClient, reminderClient, moderationClient, initialEventId, onDirtyChange }: { client: EventHostClient; exportClient?: EventExportClient; reviewClient?: EventReviewClient; reminderClient?: EventReminderClient; moderationClient?: EventModerationClient; initialEventId?: string; onDirtyChange?(dirty: boolean): void }) {
   const recovery = useRecoveryRelease();
   const task = useEventHostTask(client), [support, setSupport] = useState<"checking" | "ready" | "unavailable">("checking");
-  const [page, setPage] = useState<EventHostList | null>(null), [selected, setSelected] = useState<EventHostSummary | null>(null), [creating, setCreating] = useState(false);
+  const [page, setPage] = useState<EventHostList | null>(null), [hasPreviousPage, setHasPreviousPage] = useState(false), [selected, setSelected] = useState<EventHostSummary | null>(null), [creating, setCreating] = useState(false);
   const [form, setForm] = useState<EventCreateInput>(defaultEventInput), [pending, setPending] = useState<{ eventId: string; event: EventCreateInput } | null>(null), [confirm, setConfirm] = useState(false);
   const [notice, setNotice] = useState<string | null>(null), [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null), title = useRef<HTMLHeadingElement>(null);
   const { run } = task;
@@ -30,7 +30,7 @@ export function EventHostWorkspace({ client, exportClient, reviewClient, reminde
   const load = useCallback((after?: string) => run(async (signal, check) => {
     const caps = await client.capabilities(signal); check();
     if (caps.hostVersion !== 1) { setSupport("unavailable"); return; }
-    const list = await client.list({ after, limit: 25 }, signal); check(); setPage(list); setSupport("ready");
+    const list = await client.list({ after, limit: 25 }, signal); check(); setPage(list); setHasPreviousPage(Boolean(after)); setSupport("ready");
   }), [client, run]);
   useEffect(() => {
     void run(async (signal, check) => {
@@ -82,7 +82,7 @@ export function EventHostWorkspace({ client, exportClient, reviewClient, reminde
             <div className="flex min-w-0 flex-1 basis-64 items-center gap-3"><EventGlyph icon={item.membership === "invited" ? UserPlus : CalendarHeart} tone={item.membership === "invited" ? "violet" : "amber"} /><div className="min-w-0"><h3 className="break-words text-lg font-bold">{item.title}</h3><p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><EventStatusChip status={item.status} />{item.role === "owner" ? "Owner" : item.membership === "invited" ? "Moderator invitation" : "Moderator"} · {new Date(item.expiresAt) <= new Date() ? "Expired" : `Expires ${new Date(item.expiresAt).toLocaleDateString("en-AU", { timeZone: item.timezone })}`}</p></div></div>
             <button className={`${row} ${item.membership === "invited" ? "btn-partner" : "btn-tinted"}`} disabled={task.busy} onClick={() => setSelected(item)}>{item.membership === "invited" ? "Review invitation" : "Open event"} <ArrowRight size={15} aria-hidden /></button>
           </li>)}</ul>
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border p-3"><button className={`${row} btn-plain`} disabled={task.busy} onClick={() => void load()}>First page</button>{page.nextCursor && <button className={`${row} btn-quiet`} disabled={task.busy} onClick={() => void load(page.nextCursor!)}>Next page</button>}</div>
+          {(hasPreviousPage || page.nextCursor) && <div className="flex flex-wrap justify-end gap-2 border-t border-border p-3">{hasPreviousPage && <button className={`${row} btn-plain`} disabled={task.busy} onClick={() => void load()}>First page</button>}{page.nextCursor && <button className={`${row} btn-quiet`} disabled={task.busy} onClick={() => void load(page.nextCursor!)}>Next page</button>}</div>}
         </section>}
       </div>
     </div>

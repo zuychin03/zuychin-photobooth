@@ -4,7 +4,7 @@ import { useAppNavigationGuard } from "@/components/AppNavigation";
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera, Check, Copy, LayoutGrid, Loader2, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, Camera, Check, Copy, LayoutGrid, LoaderCircle, Sparkles, Users } from "lucide-react";
 import { FilterBar } from "@/components/FilterBar";
 import { LayoutPicker } from "@/components/LayoutPicker";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -137,7 +137,7 @@ function NewRelayAccountPage() {
   if (loading || !user || !checked) {
     return (
       <main className="flex min-h-dvh flex-1 items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground motion-reduce:animate-none" />
+        <LoaderCircle className="animate-spin text-muted-foreground motion-reduce:animate-none" />
       </main>
     );
   }
@@ -163,7 +163,7 @@ function NewRelayAccountPage() {
   if (step === "saving") {
     return (
       <main className="flex min-h-dvh flex-1 flex-col items-center justify-center gap-3 px-4">
-        <Loader2 className="animate-spin text-muted-foreground motion-reduce:animate-none" />
+        <LoaderCircle className="animate-spin text-muted-foreground motion-reduce:animate-none" />
         <p className="text-sm font-bold text-muted-foreground">Saving your half…</p>
         {error && <p role="alert" className="notice max-w-sm">{error}</p>}
       </main>
@@ -189,7 +189,7 @@ function NewRelayAccountPage() {
           <span className="glyph size-14 rounded-2xl bg-[#10b981]"><Check size={28} strokeWidth={2.5} aria-hidden /></span>
           <h1 className="font-display text-2xl sm:text-3xl">Your half is saved</h1>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Tell your partner. It&apos;s waiting in their shared album to finish.
+            Tell your partner. It&apos;s waiting in your Shared Vault for them to finish.
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             <button onClick={copyLink} className="btn btn-quiet">
@@ -212,7 +212,7 @@ function NewRelayAccountPage() {
         leading={<button onClick={() => router.push("/timeline")} aria-label="Back" className="btn btn-quiet min-w-11 px-0"><ArrowLeft size={18} /></button>}
       />
       <div className="page-body flex flex-1 flex-col gap-5">
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Section id="relay-layout-title" title="Layout" icon={LayoutGrid} tone="rose">
             <LayoutPicker label="Layout" asynchronous layouts={DUO_LAYOUTS} value={layoutId} onChange={setLayoutId} />
           </Section>

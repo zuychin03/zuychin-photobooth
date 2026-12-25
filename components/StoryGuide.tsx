@@ -14,17 +14,18 @@ interface Props {
   activeStep?: number;
   disabled?: boolean;
   editable?: boolean;
+  hideTitle?: boolean;
   className?: string;
   onChange(plan: StoryPlan | null): void;
 }
-export function StoryGuide({ plan, members, activeStep, disabled = false, editable = true, className = "panel-muted p-4 sm:p-5", onChange }: Props) {
+export function StoryGuide({ plan, members, activeStep, disabled = false, editable = true, hideTitle = false, className = "panel-muted p-4 sm:p-5", onChange }: Props) {
   const id = useId(), [preview, setPreview] = useState(0);
   const step = activeStep ?? preview;
   const guidance = plan ? storyStep(plan, step, members.map(member => member.id)) : null;
   const deck = STORY_DECKS.find(item => item.id === plan?.deckId);
   const pager = "btn btn-quiet w-11 shrink-0 px-0";
-  return <section aria-labelledby={id} className={`flex flex-col gap-4 ${className}`}>
-    <h3 id={id} className="flex items-center gap-2 font-display text-[1.0625rem]"><BookOpen size={18} strokeWidth={2.25} className="text-accent" aria-hidden />A four-cut story</h3>
+  return <section aria-labelledby={hideTitle ? undefined : id} aria-label={hideTitle ? "A four-cut story" : undefined} className={`flex flex-col gap-4 ${className}`}>
+    {!hideTitle && <h3 id={id} className="flex items-center gap-2 font-display text-[1.0625rem]"><BookOpen size={18} strokeWidth={2.25} className="text-accent" aria-hidden />A four-cut story</h3>}
     {editable && <Dropdown label="Photo story" value={plan?.deckId ?? "none"} disabled={disabled} options={[{ value: "none", label: "Free poses" }, ...STORY_DECKS.map(item => ({ value: item.id, label: `${STORY_CATEGORIES[item.category]} · ${item.title}` }))]} onChange={value => { setPreview(0); onChange(value === "none" ? null : createStoryPlan(value)); }} />}
     {!plan ? <p className="text-sm text-muted-foreground">Pick a story for four pose ideas.</p> : <>
       <div className="flex items-center gap-1.5"><p className="font-display text-xl">{guidance!.title}</p><HelpTooltip label="About this story">{deck!.description}</HelpTooltip></div>

@@ -86,12 +86,13 @@ export default function TogetherEntry({ roomsConfigured, cloudConfigured, challe
         </Section>
       </div>
 
-      <Section id="stories-title" title="Four photos, a little story" icon={BookOpen} tone="rose" action={<HelpTooltip label="About story previews">This is just a preview. To use a story, pick it in the booth or a live room before you start. Every pose has a relaxed version.</HelpTooltip>} bodyClassName="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-8">
-        <div className="flex flex-col gap-5">
-          <ul aria-label="Story types" className="flex flex-wrap gap-2">{Object.values(STORY_CATEGORIES).map(category => <li key={category} className="rounded-full bg-accent/10 px-3.5 py-1.5 text-sm font-bold text-accent">{category}</li>)}</ul>
+      <Section id="stories-title" title={<span className="inline-flex items-center gap-1.5">Four photos, a little story<HelpTooltip label="About story previews">This is just a preview. To use a story, pick it in the booth or a live room before you start. Every pose has a relaxed version.</HelpTooltip></span>} icon={BookOpen} tone="rose" bodyClassName="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-8">
+        <div className="flex flex-col gap-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">Try out a four-pose story deck before you step into the booth or open a live room. Every prompt includes a relaxed seated option.</p>
+          <ul aria-label="Story types" className="flex flex-wrap gap-2">{Object.values(STORY_CATEGORIES).map(category => <li key={category} className="rounded-full bg-muted px-3.5 py-1.5 text-sm font-bold text-muted-foreground">{category}</li>)}</ul>
           <Link href="/booth#photo-story" className="btn btn-tinted self-start">Pick a story in the solo booth<ArrowRight size={16} aria-hidden /></Link>
         </div>
-        <StoryGuide plan={story} members={[{ id: "preview", name: "You" }]} onChange={setStory} />
+        <StoryGuide hideTitle plan={story} members={[{ id: "preview", name: "You" }]} onChange={setStory} />
       </Section>
     </div>
   </main>;

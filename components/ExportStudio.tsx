@@ -93,7 +93,7 @@ export default function ExportStudio({ input, name, solo, settings, onSettingsCh
   };
 
   return <dialog ref={dialog} aria-labelledby="export-title" onCancel={event => { event.preventDefault(); close(); }}
-    className="glass-strong m-auto max-h-[92dvh] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-[1.75rem] border-0 p-5 text-foreground sm:p-6">
+    className="glass-strong m-auto max-h-[92dvh] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-[1.75rem] border-0 p-5 pb-7 text-foreground sm:p-6">
     <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <h2 id="export-title" className="min-w-0 flex-1 font-display text-2xl sm:text-3xl">Export your strip</h2>
       <button type="button" onClick={close} aria-label="Close export" className={`${control} btn-quiet w-11 shrink-0 px-0 sm:order-last`}><X size={20} aria-hidden /></button>
@@ -105,10 +105,10 @@ export default function ExportStudio({ input, name, solo, settings, onSettingsCh
       <section aria-label="Export preview" className="min-w-0 md:flex md:flex-col"><div className="panel-muted flex min-h-64 items-center justify-center p-4 sm:p-6 md:flex-1"><canvas ref={preview} role="img" aria-label="Preview of the exported file" className="max-h-[55dvh] max-w-full object-contain shadow-lg shadow-black/20" /></div><p className="mt-3 text-center text-sm font-bold tabular-nums">{geometry.width} × {geometry.height} {geometry.unit}{pdf ? " · PDF, aiming for 300 ppi" : ""}</p>{pdf && <p className="mt-1 text-center text-sm text-muted-foreground">Print at 100% (actual size).</p>}</section>
       <section aria-label="Export settings" className="min-w-0 space-y-4">
         <Dropdown showLabel label="Output size" value={profileId} options={[...STILL_PROFILES, ...PDF_PROFILES].map(item => ({ value: item.id, label: item.label }))} onChange={chooseProfile} disabled={busy} />
-        <div>
+        {profileId !== "original" && <div>
           <span className="mb-1.5 block text-sm font-bold">Fit</span>
-          <div role="group" aria-label="Fit" className="segmented w-full">{([["contain", "Whole strip"], ["cover", "Fill and crop"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={fit === value} disabled={busy || profileId === "original"} onClick={() => { if (fit !== value) change({ fit: value }); }} className="flex-1 disabled:opacity-40">{label}</button>)}</div>
-        </div>
+          <div role="group" aria-label="Fit" className="segmented w-full">{([["contain", "Whole strip"], ["cover", "Fill and crop"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={fit === value} disabled={busy} onClick={() => { if (fit !== value) change({ fit: value }); }} className="flex-1 disabled:opacity-40">{label}</button>)}</div>
+        </div>}
         {!pdf && <><div>
           <span className="mb-1.5 block text-sm font-bold">File format</span>
           <div role="group" aria-label="File format" className="segmented w-full">{([["png", "PNG · lossless"], ["jpeg", "JPEG · smaller"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={format === value} disabled={busy} onClick={() => { if (format !== value) change({ format: value }); }} className="flex-1 disabled:opacity-40">{label}</button>)}</div>

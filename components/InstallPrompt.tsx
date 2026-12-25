@@ -59,7 +59,7 @@ export function InstallPrompt() {
         <MonitorDown size={16} className="text-accent" /> Install to device
       </button>
       {showIosHelp && (
-        <p className="max-w-xs text-xs text-muted-foreground">
+        <p className="glass-strong mb-2 max-w-xs rounded-2xl px-4 py-2.5 text-center text-xs text-muted-foreground">
           In Safari, tap the Share button, then &ldquo;Add to Home Screen&rdquo;.
         </p>
       )}

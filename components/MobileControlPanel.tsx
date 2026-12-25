@@ -24,7 +24,8 @@ export function MobileControlPanel({ children, open, onOpenChange, disabled = fa
       const restoreTrigger = !desktop.matches && !open && panel.contains(document.activeElement);
       panel.close();
       document.body.style.overflow = previousOverflow;
-      if (desktop.matches) panel.show();
+      // Not show(): it moves keyboard focus into the panel as the page opens.
+      if (desktop.matches) panel.open = true;
       else if (open) {
         panel.showModal();
         document.body.style.overflow = "hidden";
@@ -47,7 +48,7 @@ export function MobileControlPanel({ children, open, onOpenChange, disabled = fa
 
   return <>
     <button ref={trigger} type="button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={() => onOpenChange(true)} className="btn btn-glass w-full md:hidden">
-      <SlidersHorizontal size={18} aria-hidden /> {label}
+      <SlidersHorizontal size={18} className="shrink-0" aria-hidden /> {label}
     </button>
     <dialog ref={dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); close(); }} className="glass-strong fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[1.75rem] border-0 p-0 text-foreground md:static md:m-0 md:max-h-none md:overflow-visible md:rounded-none md:bg-transparent md:bg-none md:shadow-none md:backdrop-filter-none">
       <header className="sticky top-0 z-10 bg-[var(--glass-fill-strong)] px-4 pt-2 pb-3 backdrop-blur-2xl md:sr-only">

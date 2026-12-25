@@ -83,20 +83,23 @@ export function MotionExportPanel({ getFrames, name, delayMs = 500, warnings = [
       </div>
     </div>
     <button type="button" disabled={blocked} onClick={() => void run(true)} className={`${control} btn-quiet`}>{busy === "checking" && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden />}{capabilities ? "Check video formats again" : "Check video support"}</button>
-    {capabilities && <p role="status" className="text-sm text-muted-foreground">{capabilities.map(item => `${item.format.toUpperCase()}: ${item.available ? "works here" : "not supported in this browser"}`).join(". ")}.</p>}
+    {capabilities && <p role="status" className="text-sm text-muted-foreground">{capabilities.map(item => `${item.format === "webm" ? "WebM" : item.format.toUpperCase()}: ${item.available ? "works here" : "not supported in this browser"}`).join(". ")}.</p>}
     <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" checked={boomerang} disabled={blocked} onChange={event => { reset(); setBoomerang(event.target.checked); }} className="size-5 accent-accent" /> Play forwards, then backwards</label>
     {warnings.map(warning => <p key={warning} className="text-sm text-muted-foreground">{warning}</p>)}
     {error && <p role="alert" className="text-sm font-bold text-destructive">{error}</p>}{notice && <p role="status" className="text-sm">{notice}</p>}
     {busy && <div role="status" className="notice space-y-3"><p className="font-bold tabular-nums">{busy === "checking" ? "Testing a short sample video. Keep this tab open…" : `Making your loop · ${progress}%`}</p>{busy === "encoding" && <progress value={progress} max={100} aria-label="Loop progress" className="h-2 w-full accent-accent" />}<button type="button" onClick={() => controller.current?.abort()} className={`${control} btn-quiet min-h-10`}>Cancel</button></div>}
-    {artifact && !busy ? <div className="space-y-3 border-t border-border pt-4">
+    {artifact && !busy ? <div className="space-y-3 border-t border-border pt-3">
       <p role="status" className="text-sm font-bold tabular-nums">{artifact.extension.toUpperCase()} ready · {byteLabel(artifact.bytes)} · {artifact.width} × {artifact.height} · {(artifact.durationMs / 1000).toFixed(1)} seconds</p>
       {artifact.warnings.map(warning => <p key={warning} className="text-sm text-muted-foreground">{warning}</p>)}
-      {media && (artifact.extension === "gif" ? <div className="space-y-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={playing ? media.animation : media.poster} alt={playing ? "Your animated photo loop" : "First frame of your photo loop"} className="mx-auto max-h-[45dvh] max-w-full rounded-2xl" />
-        <button type="button" disabled={disabled && !playing} onClick={() => setPlaying(value => !value)} className={`${control} btn-quiet`}>{playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}{playing ? "Stop preview" : "Play preview"}</button>
-      </div> : <video src={media.animation} poster={media.poster} controls playsInline preload="metadata" aria-label="Loop preview" className="mx-auto max-h-[45dvh] max-w-full rounded-2xl" />)}
-      <div className="flex flex-wrap gap-2"><button type="button" disabled={blocked} onClick={download} className={`${control} btn-primary flex-1`}><Download size={17} aria-hidden />Download {artifact.extension.toUpperCase()}</button><button type="button" disabled={blocked} onClick={() => void share()} className={`${control} btn-quiet`}><Share2 size={17} aria-hidden />Share</button></div>
+      {media && (artifact.extension === "gif" ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={playing ? media.animation : media.poster} alt={playing ? "Your animated photo loop" : "First frame of your photo loop"} className="mx-auto max-h-[26dvh] max-w-full rounded-2xl" />
+      ) : <video src={media.animation} poster={media.poster} controls playsInline preload="metadata" aria-label="Loop preview" className="mx-auto max-h-[26dvh] max-w-full rounded-2xl" />)}
+      <div className="flex flex-wrap gap-2">
+        {media && artifact.extension === "gif" && <button type="button" disabled={disabled && !playing} onClick={() => setPlaying(value => !value)} className={`${control} btn-quiet`}>{playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}{playing ? "Stop preview" : "Play preview"}</button>}
+        <button type="button" disabled={blocked} onClick={download} className={`${control} btn-primary flex-1`}><Download size={17} aria-hidden />Download {artifact.extension.toUpperCase()}</button>
+        <button type="button" disabled={blocked} onClick={() => void share()} className={`${control} btn-quiet`}><Share2 size={17} aria-hidden />Share</button>
+      </div>
     </div> : !busy && <button type="button" disabled={blocked} onClick={() => void run()} className={`${control} btn-primary w-full`}>Make {format.toUpperCase()}</button>}
   </section>;
 }

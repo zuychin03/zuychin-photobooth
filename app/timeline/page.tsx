@@ -18,7 +18,7 @@ import {
   Flame,
   Heart,
   Images,
-  Loader2,
+  LoaderCircle,
   LogOut,
   Plus,
   RefreshCw,
@@ -187,7 +187,7 @@ function TimelineContent() {
       <p className="mt-3 text-sm text-muted-foreground">Your account drafts are saved in this browser. Hide them until you sign in again, or delete them. Export anything important before deleting.</p>
       {boothSession.storageStatus === "error" && <p className="notice mt-3 font-bold text-warning">Some recent edits didn&apos;t save. Keeping drafts keeps only the last save. Go back to export or retry first.</p>}
       {signOutError && <p role="alert" className="notice mt-3 border border-destructive/25 bg-destructive/8 font-bold text-destructive">{signOutError}</p>}
-      {signingOut ? <p role="status" className="mt-4 flex items-center gap-2 text-sm font-bold"><Loader2 size={16} className="animate-spin text-accent motion-reduce:animate-none" aria-hidden /> Signing you out…</p> : <div className="mt-4 flex flex-wrap gap-2">
+      {signingOut ? <p role="status" className="mt-4 flex items-center gap-2 text-sm font-bold"><LoaderCircle size={16} className="animate-spin text-accent motion-reduce:animate-none" aria-hidden /> Signing you out…</p> : <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => void finishSignOut(false)} className="btn btn-primary">Sign out and keep drafts</button>
         <button type="button" onClick={() => void finishSignOut(true)} className="btn btn-danger h-auto py-2.5 text-center whitespace-normal">Sign out and delete drafts from this device</button>
         {user && <button type="button" onClick={() => { setSignOutOpen(false); requestAnimationFrame(() => vaultHeading.current?.focus()); }} className="btn btn-plain">Cancel</button>}
@@ -395,12 +395,12 @@ function TimelineContent() {
   if (loading || !user) {
     return (
       <main className="flex min-h-dvh flex-1 items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground motion-reduce:animate-none" />
+        <LoaderCircle className="animate-spin text-muted-foreground motion-reduce:animate-none" />
       </main>
     );
   }
 
-  if (dataOwner !== user.id) return <main className="flex min-h-dvh flex-1 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 size={20} className="animate-spin motion-reduce:animate-none" aria-hidden /> Opening your Shared Vault…</main>;
+  if (dataOwner !== user.id) return <main className="flex min-h-dvh flex-1 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><LoaderCircle size={20} className="animate-spin motion-reduce:animate-none" aria-hidden /> Opening your Shared Vault…</main>;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-1 flex-col gap-6 px-4 pt-4 pb-10 sm:px-8 sm:pt-6">
@@ -637,7 +637,7 @@ function TimelineContent() {
             >
               {!ready ? (
                 <div className="flex min-h-48 items-center justify-center">
-                  <Loader2 className="animate-spin text-muted-foreground motion-reduce:animate-none" />
+                  <LoaderCircle className="animate-spin text-muted-foreground motion-reduce:animate-none" />
                 </div>
               ) : loadErr ? (
                 <div className="flex min-h-48 flex-col items-center justify-center gap-4 rounded-2xl bg-muted/50 px-6 py-10 text-center">
@@ -749,7 +749,7 @@ function UnpairConfirmation({ busy, error, onCancel, onConfirm }: { busy: boolea
       <p className="text-muted-foreground">You&apos;ll each keep your own strips and photos. Save or export any finished relays first.</p>
     </div>
     {error && <p role="alert" className="notice mt-4 border border-destructive/25 bg-destructive/8 font-bold text-destructive">{error}</p>}
-    {busy && <p role="status" className="mt-4 flex items-center gap-2 text-sm font-bold"><Loader2 size={16} className="animate-spin text-accent motion-reduce:animate-none" aria-hidden /> Ending the pairing…</p>}
+    {busy && <p role="status" className="mt-4 flex items-center gap-2 text-sm font-bold"><LoaderCircle size={16} className="animate-spin text-accent motion-reduce:animate-none" aria-hidden /> Ending the pairing…</p>}
     <div className="mt-5 flex flex-wrap justify-end gap-2">
       <button ref={keep} disabled={busy} onClick={onCancel} className="btn btn-quiet">Stay paired</button>
       <button disabled={busy} onClick={onConfirm} className="btn btn-danger">End pairing</button>

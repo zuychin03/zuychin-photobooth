@@ -2,4 +2,20 @@ import { LockKeyhole } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Shared device locked", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
-export default function KioskLockedPage() { return <main className="booth-mode mx-auto flex min-h-dvh w-full max-w-xl flex-1 flex-col items-start gap-5 px-4 pt-12 pb-10 sm:px-8 sm:pt-16"><span className="glyph size-14 rounded-2xl bg-[#64748b]"><LockKeyhole size={26} aria-hidden /></span><h1 className="font-display text-[2.125rem] leading-[1.12] sm:text-5xl">Shared device locked</h1><p className="panel p-5 text-sm sm:p-6">Ask whoever set up this kiosk to reset it. It lost track of which page to show, so account pages and drafts stay hidden until then.</p></main>; }
+export default function KioskLockedPage() {
+  return (
+    <main className="booth-mode mx-auto flex min-h-[70dvh] w-full max-w-lg flex-1 items-center justify-center px-4 py-12">
+      <section className="page-head panel flex w-full flex-col items-center gap-5 px-6 py-10 text-center sm:px-10 sm:py-12">
+        <span className="flex size-16 items-center justify-center rounded-full bg-muted text-foreground">
+          <LockKeyhole size={28} strokeWidth={2.25} aria-hidden />
+        </span>
+        <div>
+          <h1 className="font-display text-3xl leading-tight">Shared device locked</h1>
+          <p className="mx-auto mt-3 max-w-sm text-sm text-muted-foreground">
+            Ask whoever set up this kiosk to reset it. It lost track of which page to show, so account pages and drafts stay hidden until then.
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}

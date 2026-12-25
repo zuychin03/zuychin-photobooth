@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { HardDrive, LayoutTemplate, LoaderCircle, Plus, RefreshCw, Upload } from "lucide-react";
 import { TemplateRow, type ShelfRow, type Action, type Recovery } from "@/components/TemplateRow";
 import { Dropdown } from "@/components/Dropdown";
+import { switchTrack } from "@/components/CaptureFeedbackSettings";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
 import { useAuth } from "@/lib/auth";
@@ -20,7 +21,6 @@ import { templateFromProject } from "@/lib/templates/from-project";
 import { templateSchemaFor, templateScopeKey, validateTemplateRecipe, type TemplateScope } from "@/lib/templates/model";
 import { openTemplateShelf } from "@/lib/templates/storage";
 
-const toggle = "relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-[color-mix(in_srgb,var(--foreground)_16%,transparent)] transition-colors duration-200 checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 before:absolute before:top-0.5 before:left-0.5 before:size-6 before:rounded-full before:bg-white before:shadow-[0_2px_6px_rgb(0_0_0/0.25)] before:transition-transform before:duration-300 before:ease-[var(--spring-bounce)] checked:before:translate-x-5 motion-reduce:before:transition-none";
 const failureText = (error: unknown) => error instanceof Error ? error.message : "Something went wrong with that template. Try again.";
 
 
@@ -115,9 +115,9 @@ function TemplateShelfPage({ owner, authLoading }: { owner: string | null; authL
 
   return <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-1 flex-col gap-6 px-4 pt-4 pb-10 sm:px-8 sm:pt-6">
     <PageHeader title="My templates" headingRef={heading} meta={owner ? "Includes templates from your account." : undefined} actions={<>
-      <button type="button" disabled={Boolean(busy) || session.hydrating || !session.project} onClick={() => setSaving(value => !value)} className="btn btn-primary"><Plus size={18} aria-hidden /> Save current design</button>
+      <button type="button" disabled={Boolean(busy) || session.hydrating || !session.project} title={!session.project ? "Open a project first to save its design" : undefined} onClick={() => setSaving(value => !value)} className={session.project ? "btn btn-primary" : "btn btn-quiet"}><Plus size={18} aria-hidden /> Save current design</button>
       <button type="button" disabled={Boolean(busy)} onClick={() => input.current?.click()} className="btn btn-quiet"><Upload size={17} aria-hidden /> Import</button>
-      <Link href="/templates/design" className="btn btn-quiet"><LayoutTemplate size={17} aria-hidden /> Frame designer</Link>
+      <Link href="/templates/design" className={session.project ? "btn btn-quiet" : "btn btn-primary"}><LayoutTemplate size={17} aria-hidden /> Frame designer</Link>
       <input ref={input} type="file" accept={`.pbtemplate,${TEMPLATE_BUNDLE_MIME}`} className="sr-only" tabIndex={-1} aria-label="Import a .pbtemplate file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
     </>} />
     <div className="page-body flex flex-col gap-5">
@@ -135,10 +135,10 @@ function TemplateShelfPage({ owner, authLoading }: { owner: string | null; authL
         <div className="flex items-center justify-between gap-3 border-b border-border py-2 pr-2 pl-4 sm:pl-5"><div className="flex min-w-0 items-center gap-1.5"><h2 id="template-list-title" className="text-sm font-bold text-muted-foreground tabular-nums">{visible.length} {visible.length === 1 ? "template" : "templates"}</h2><HelpTooltip label="About template roles">When you start a new project from a template, people get roles A to D in order.</HelpTooltip></div><button type="button" disabled={Boolean(busy) || loading} onClick={() => setRefresh(value => value + 1)} className="btn btn-plain min-h-10 text-sm"><RefreshCw size={15} aria-hidden /> Refresh</button></div>
         <ul aria-label="Saved templates" className="divide-y divide-border">{page.map(item => <TemplateRow key={item.key} item={item} busy={Boolean(busy)} canApply={Boolean(session.project) && !session.hydrating} recovery={recovery} act={act} />)}</ul>
         {visible.length > page.length && <div className="border-t border-border p-3 text-center"><button type="button" onClick={() => setCount(value => value + 20)} className="btn btn-quiet text-sm">Show more templates</button></div>}
-      </section> : !error && <section className="panel flex min-h-64 flex-col items-center justify-center gap-4 px-6 py-12 text-center"><span className="glyph size-14 rounded-2xl bg-[#f43f5e]"><LayoutTemplate size={26} aria-hidden /></span><h2 className="font-display text-2xl">No templates yet</h2><Link href="/templates/design" className="btn btn-tinted"><LayoutTemplate size={17} aria-hidden /> Design a frame</Link></section>}
+      </section> : !error && <section className="panel flex min-h-64 flex-col items-center justify-center gap-4 px-6 py-12 text-center"><span className="flex size-14 items-center justify-center rounded-full bg-muted text-foreground"><LayoutTemplate size={26} aria-hidden /></span><h2 className="font-display text-2xl">No templates yet</h2><Link href="/templates/design" className="btn btn-tinted"><LayoutTemplate size={17} aria-hidden /> Design a frame</Link></section>}
       <Section id="template-backup-title" title="Back up your templates" icon={HardDrive} tone="sky" bodyClassName="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-center">
         <p className="text-sm text-muted-foreground">Templates are saved in this browser. Export any you want to keep.</p>
-        <label className="panel-muted flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-bold"><span>Include captions and text in exports</span><input type="checkbox" checked={includeText} disabled={Boolean(busy)} onChange={event => setIncludeText(event.target.checked)} className={toggle} /></label>
+        <label className="panel-muted flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-bold"><span>Include captions and text in exports</span><input type="checkbox" checked={includeText} disabled={Boolean(busy)} onChange={event => setIncludeText(event.target.checked)} className="peer sr-only" /><span aria-hidden className={switchTrack} /></label>
       </Section>
     </div>
   </main>;

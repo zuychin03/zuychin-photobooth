@@ -17,12 +17,25 @@ const controls = "btn text-sm";
 const categories = [{ value: "together", label: "Together" }, { value: "create", label: "Create" }, { value: "events", label: "Events" }, { value: "material", label: "Materials" }, { value: "favourites", label: "Favourites" }];
 const choices: Choice[] = [...SCENES.filter(scene => !getCuratedAsset(scene.id)).map(scene => ({ id: scene.id, name: scene.name, asset: null, previewCss: scene.previewCss })), ...CURATED_ASSETS.map(asset => ({ id: asset.id, name: asset.name, asset, previewCss: getScene(asset.fallback.sceneId)?.previewCss ?? asset.fallback.colour }))];
 
+function BuiltinSceneCanvas({ id }: { id: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    getScene(id)?.draw(ctx, 0, 0, canvas.width, canvas.height);
+  }, [id]);
+  return <canvas ref={ref} width={180} height={120} aria-hidden className="h-full w-full object-cover" />;
+}
+
 function PackThumbnail({ choice }: { choice: Choice }) {
   const [failed, setFailed] = useState(false);
   return <span className="relative block aspect-[3/2] overflow-hidden rounded-2xl shadow-[inset_0_0_0_1px_var(--panel-stroke)]" style={{ background: choice.previewCss }}>
     {/* Fixed local thumbnails use their measured delivery files directly. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {choice.asset && !failed && <img src={choice.asset.thumbnail.path} alt="" loading="lazy" decoding="async" width={choice.asset.thumbnail.width} height={choice.asset.thumbnail.height} onError={() => setFailed(true)} className="h-full w-full object-cover" />}
+    {choice.asset ? !failed && <img src={choice.asset.thumbnail.path} alt="" loading="lazy" decoding="async" width={choice.asset.thumbnail.width} height={choice.asset.thumbnail.height} onError={() => setFailed(true)} className="h-full w-full object-cover" /> : <BuiltinSceneCanvas id={choice.id} />}
     {failed && <span className="absolute inset-x-0 bottom-0 bg-card/95 px-2 py-1 text-xs font-bold text-foreground">Built-in version</span>}
   </span>;
 }
@@ -56,7 +69,7 @@ function PackPreview({ choice, disabled, apply, close }: { choice: Choice; disab
   return <dialog ref={dialog} aria-labelledby={title} onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === event.currentTarget) close(); }} className="glass-strong m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-xl overflow-auto overscroll-contain rounded-[1.75rem] border-0 p-5 text-foreground sm:p-6">
     <div className="mb-4 flex items-center justify-between gap-4"><h3 id={title} className="font-display text-2xl">{choice.name}</h3><button type="button" onClick={close} className={`${controls} btn-quiet w-11 shrink-0 px-0`} aria-label="Close preview"><X size={20} aria-hidden /></button></div>
     <canvas ref={canvas} width={choice.asset?.kind === "material" ? 640 : 768} height={choice.asset?.kind === "material" ? 640 : 512} className="block max-h-[48dvh] w-full rounded-2xl object-contain" role="img" aria-label={`${choice.name} full preview`} />
-    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{status === "loading" ? "Loading the full image…" : status === "fallback" ? "Couldn't load this image, so you're seeing a built-in version. The real one will show up once it loads." : choice.asset?.kind === "material" ? "A texture for your frame. Make sure your caption is still easy to read." : "Your layout might crop this background, so check it after you apply it."}</p>
+    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{status === "loading" ? "Loading the full image…" : status === "fallback" ? "Couldn't load this image, so you're seeing a built-in version. The real one will show up once it loads." : choice.asset?.kind === "material" ? "Printed directly onto this finish. Caption ink adapts automatically." : "Background crops to fit your chosen layout."}</p>
     <div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" className={`${controls} btn-quiet`} onClick={close}>Cancel</button><button type="button" disabled={disabled || status === "loading"} className={`${controls} btn-primary`} onClick={apply}>{status === "loading" && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden />}Apply {choice.asset?.kind === "material" ? "material" : "scene"}</button></div>
   </dialog>;
 }
@@ -85,7 +98,7 @@ export function VisualPackPicker({ sceneId, materialId, onSceneChange, onMateria
     finally { setCacheBusy(false); }
   };
   return <section aria-label="Scenes and materials" className="flex flex-col gap-4">
-    <Dropdown label="Category" value={category} options={categories} onChange={value => setCategory(value as typeof category)} disabled={disabled} />
+    <Dropdown showLabel label="Category" value={category} options={categories} onChange={value => setCategory(value as typeof category)} disabled={disabled} />
     {category === "material" && <button type="button" className={`${controls} btn-quiet justify-start aria-pressed:bg-accent/15 aria-pressed:text-accent`} disabled={disabled} aria-pressed={!materialId} onClick={() => onMaterialChange(null)}>{!materialId && <Check size={16} aria-hidden />}No material</button>}
     {category !== "material" && <button type="button" className={`${controls} btn-quiet justify-start aria-pressed:bg-accent/15 aria-pressed:text-accent`} disabled={disabled} aria-pressed={!sceneId} onClick={() => onSceneChange(null)}>{!sceneId && <Check size={16} aria-hidden />}Use original backgrounds</button>}
     {!visible.length ? <p className="notice text-muted-foreground">Star a scene or material to find it here.</p> : <div className="grid grid-cols-2 gap-x-3 gap-y-5">{visible.map(choice => {

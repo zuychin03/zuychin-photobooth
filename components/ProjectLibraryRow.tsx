@@ -63,7 +63,7 @@ export function ProjectLibraryRow({ item, thumbnail, busy, onAction, onRecovery 
             <button type="button" className={control} disabled={disabled} onClick={() => void run("export")} aria-label={`Export ${item.name}`}><Download size={15} aria-hidden /><span className="max-sm:sr-only">Export</span></button>
             <button data-row-focus="rename" type="button" className={control} disabled={disabled} onClick={() => { setName(item.name); setEditing(true); }} aria-label={`Rename ${item.name}`}><Pencil size={15} aria-hidden /><span className="max-sm:sr-only">Rename</span></button>
             <button type="button" className={control} disabled={disabled} onClick={() => void run("duplicate")} aria-label={`Duplicate ${item.name}`}><Copy size={15} aria-hidden /><span className="max-sm:sr-only">Duplicate</span></button>
-            <button data-row-focus="delete" type="button" className={control} disabled={disabled} onClick={() => { focusTarget.current = "keep"; setConfirmDelete(true); }} aria-label={`Delete ${item.name}`}><Trash2 size={15} aria-hidden /><span className="max-sm:sr-only">Delete</span></button>
+            <button data-row-focus="delete" type="button" className="btn btn-danger min-h-10 px-3.5 text-[0.8125rem] disabled:cursor-wait" disabled={disabled} onClick={() => { focusTarget.current = "keep"; setConfirmDelete(true); }} aria-label={`Delete ${item.name}`}><Trash2 size={15} aria-hidden /><span className="max-sm:sr-only">Delete</span></button>
           </>}
           <button data-row-focus="recovery" type="button" className={control} disabled={disabled} onClick={() => void openRecovery()} aria-expanded={recoveryOpen}>{reading ? "Opening files…" : recoveryOpen ? "Hide recovery files" : "Recovery files"}</button>
         </div>}

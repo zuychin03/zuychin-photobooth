@@ -4,7 +4,7 @@ import { useAppNavigationGuard } from "@/components/AppNavigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { CameraOff, ImagePlus, LoaderCircle, RefreshCcw, Repeat2 } from "lucide-react";
+import { CameraOff, Film, ImagePlus, LoaderCircle, RefreshCcw } from "lucide-react";
 import { MobileControlPanel } from "@/components/MobileControlPanel";
 import { CameraPreview } from "@/components/CameraPreview";
 import { StoryGuide } from "@/components/StoryGuide";
@@ -278,11 +278,12 @@ export default function BoothPage() {
     finally { operation.current = false; setBusy(false); }
   };
 
+  const fillOn = Boolean(capture?.fillLight);
   const sideControl = "glass-strong flex size-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40";
   const importControl = `${sideControl} cursor-pointer transition-[scale] duration-300 ease-[var(--spring-press)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring active:scale-95 ${busy || pending ? "opacity-40" : ""}`;
   return (
-    <main className="booth-mode flex min-h-[calc(100dvh-var(--app-nav-height,0px)-var(--app-bottom-nav-height,0px))] flex-col bg-background md:h-[calc(100dvh-var(--app-nav-height,0px))] md:flex-row md:items-stretch md:justify-center md:overflow-hidden">
-      <div className={`relative flex shrink-0 flex-col items-center justify-center gap-4 px-4 pt-3 pb-4 md:min-h-0 md:max-w-4xl md:flex-1 md:p-6 ${capture?.fillLight ? "bg-white" : ""}`}>
+    <main className="booth-mode booth-stage flex min-h-[calc(100dvh-var(--app-nav-height,0px)-var(--app-bottom-nav-height,0px))] flex-col bg-background md:h-[calc(100dvh-var(--app-nav-height,0px))] md:flex-row md:items-stretch md:justify-center md:overflow-hidden">
+      <div className={`booth-camera-pane relative flex shrink-0 flex-col items-center justify-center gap-4 px-4 pt-3 pb-4 md:min-h-0 md:max-w-4xl md:flex-1 md:p-6 ${fillOn ? "m-2 rounded-[2rem] bg-[#fffaf5] shadow-[0_0_48px_rgb(255_250_245/0.22)] desk:m-4" : ""}`}>
         {hydrating || !capture ? <div className="flex flex-col items-center gap-3 text-center"><p role="status" className="flex items-center gap-2 text-sm font-bold text-muted-foreground">{!failure && <LoaderCircle size={17} className="animate-spin motion-reduce:animate-none" aria-hidden />}{failure ?? "Opening your project…"}</p>{failure && !hydrating && <button onClick={() => { setFailure(null); void startProject().catch(error => setFailure(explain(error))); }} className="btn btn-primary">Try again</button>}</div> : error ? (
           <div className="panel flex max-w-sm flex-col items-center justify-center gap-3 px-6 py-8 text-center">
             <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"><CameraOff size={26} aria-hidden /></span>
@@ -291,13 +292,13 @@ export default function BoothPage() {
             <button onClick={retry} disabled={busy} className="btn btn-glass mt-2"><RefreshCcw size={18} aria-hidden /> Try camera again</button>
           </div>
         ) : (
-          <div className="relative w-[min(100%,max(24dvh,calc(100dvh_-_23rem))*var(--cell-ar))] overflow-hidden rounded-[1.75rem] bg-black shadow-2xl shadow-black/40 md:w-[min(100%,calc((100dvh_-_var(--app-nav-height,0px)_-_14rem)_*_var(--cell-ar)))]" style={{ aspectRatio: frameAspect, "--cell-ar": frameAspect } as React.CSSProperties}>
+          <div className="booth-viewfinder-fit contents"><div className="booth-viewfinder relative w-[min(100%,max(24dvh,calc(100dvh_-_23rem))*var(--cell-ar))] overflow-hidden rounded-[1.75rem] bg-black shadow-2xl shadow-black/40 md:w-[min(100%,calc((100dvh_-_var(--app-nav-height,0px)_-_14rem)_*_var(--cell-ar)))]" style={{ aspectRatio: frameAspect, "--cell-ar": frameAspect } as React.CSSProperties}>
             <CameraPreview videoRef={attachVideo} mirror={capture.mirror} filterCss={filter.css} />
             {referenceCanvas && project?.editor.thenNow && <ThenNowGhost reference={referenceCanvas} plan={project.editor.thenNow} aspect={frameAspect} />}
             {!ready && <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm font-bold text-white/80"><LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden />Starting camera…</div>}
             <Countdown value={count} /><CaptureFlash trigger={flash} />
-            {activePose && <p aria-live="polite" className="glass absolute inset-x-3 bottom-3 rounded-2xl px-3 py-2 text-center text-sm font-bold text-white md:hidden">{activePose.prompt}</p>}
-          </div>
+            {activePose && <p aria-live="polite" className="glass absolute inset-x-3 bottom-3 rounded-2xl px-3 py-2 text-center text-sm font-bold text-white desk:hidden">{activePose.prompt}</p>}
+          </div></div>
         )}
         {capture && <div className="flex w-full max-w-md flex-col items-center gap-3">
           <p role="status" className="glass-strong rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums">{requiredShots - missing.length} of {requiredShots} shots saved{busy ? (count ? ". Get ready…" : ". Saving…") : ""}</p>
@@ -308,17 +309,17 @@ export default function BoothPage() {
             </div>
             <div className="flex justify-center">
               {!complete && retakeTargets.length === 0 && <button onClick={() => void shoot()} disabled={!ready || busy || Boolean(pending) || curated.loading} aria-label={missing.length === requiredShots ? "Start shooting" : "Take the remaining shots"} className="glass flex size-20 shrink-0 items-center justify-center rounded-full p-[0.4375rem] disabled:opacity-40"><span className="size-full rounded-full bg-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.4),inset_0_-3px_8px_rgb(0_0_0/0.18)]" /></button>}
-              {retakeTargets.length > 0 && <button disabled={!ready || busy || Boolean(pending) || curated.loading} onClick={() => void shoot(retakeTargets)} className="btn btn-primary min-h-12 px-5">Retake {retakeTargets.length} selected {retakeTargets.length === 1 ? "photo" : "photos"}</button>}
+              {retakeTargets.length > 0 && <button disabled={!ready || busy || Boolean(pending) || curated.loading} onClick={() => void shoot(retakeTargets)} className="btn btn-primary min-h-12 px-5 whitespace-normal">Retake {retakeTargets.length} selected {retakeTargets.length === 1 ? "photo" : "photos"}</button>}
               {complete && retakeTargets.length === 0 && <button disabled={busy || Boolean(pending)} onClick={() => router.push("/customize")} className="btn btn-primary min-h-12 px-6">Edit this strip</button>}
             </div>
             <div className="flex justify-center">
-              <button ref={motionTrigger} type="button" title="Record a short loop" disabled={!ready || busy || Boolean(pending)} onClick={() => setMotionProject(motionKey)} className={sideControl}><Repeat2 size={20} aria-hidden /><span className="sr-only">Record a short loop</span></button>
+              <button ref={motionTrigger} type="button" title="Record a short loop" disabled={!ready || busy || Boolean(pending)} onClick={() => setMotionProject(motionKey)} className={sideControl}><Film size={20} aria-hidden /><span className="sr-only">Record a short loop</span></button>
             </div>
           </div>
           {complete && retakeTargets.length === 0 && <button disabled={busy || Boolean(pending)} onClick={() => void nextRound()} className="btn glass-strong min-h-10 text-sm">Go again with the same settings</button>}
         </div>}
       </div>
-      <div className="relative z-40 flex shrink-0 flex-col gap-4 px-4 pb-6 md:w-96 md:overflow-y-auto md:overscroll-contain md:py-6 md:pr-6 md:pl-0">
+      <div className="booth-side-pane relative z-40 flex shrink-0 flex-col gap-4 px-4 pb-6 md:w-96 md:overflow-y-auto md:overscroll-contain md:py-6 md:pr-6 md:pl-0">
         {(failure || storageError) && <div role="alert" className="notice border border-destructive/30 bg-destructive/10"><p className="font-bold break-words">{failure ?? storageError}</p>{pending && <><p className="mt-1 text-muted-foreground">This shot hasn&apos;t saved yet.</p><div className="mt-3 flex flex-wrap gap-2"><button disabled={busy || downloadingPending} onClick={() => void retryPending()} className="btn btn-primary min-h-10 text-sm">Try saving again</button><button disabled={busy || downloadingPending} onClick={() => void downloadUnsavedPhoto()} className="btn btn-quiet min-h-10 text-sm">{downloadingPending ? "Preparing download…" : "Download this photo"}</button><button disabled={busy || downloadingPending} onClick={() => { setPending(null); setFailure(null); }} className="btn btn-plain min-h-10 text-sm text-destructive">Discard it</button></div></>}</div>}
         {capture && <>
           <div className="panel p-3 sm:p-4">
@@ -332,9 +333,9 @@ export default function BoothPage() {
                 </button> : <div className="flex aspect-[3/2] items-center justify-center rounded-xl border border-dashed border-border text-sm font-bold text-muted-foreground tabular-nums">{index + 1}</div>}
               </div>)}
             </div>
-            {retakeTargets.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3">
-              <p className="px-1 text-xs text-muted-foreground">Imports replace shots {retakeTargets.map(index => index + 1).join(", ")}, in that order.</p>
-              <button disabled={busy || Boolean(pending)} onClick={() => { setRetakeSelection(null); focusSavedPhotos(); }} className="btn btn-plain min-h-10 text-sm">Cancel selection</button>
+            {retakeTargets.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-3">
+              <p className="px-1 text-xs text-muted-foreground">Imports replace {retakeTargets.length === 1 ? "shot" : "shots"} {retakeTargets.map(index => index + 1).join(", ")}{retakeTargets.length > 1 ? ", in that order" : ""}.</p>
+              <button disabled={busy || Boolean(pending)} onClick={() => { setRetakeSelection(null); focusSavedPhotos(); }} className="btn btn-quiet min-h-10 text-sm">Cancel selection</button>
             </div>}
           </div>
           <MobileControlPanel open={controlsOpen} onOpenChange={setControlsOpen} disabled={busy || Boolean(pending)}>

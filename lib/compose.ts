@@ -14,7 +14,7 @@ import { STICKER_PACKS, StickerStyle, monochromeGlyph } from "./decor";
 import { getStickerImage } from "./sticker-assets";
 import { getScene } from "./scenes";
 import { getPattern } from "./patterns";
-import { ThemeDef } from "./themes";
+import { ThemeDef, decorX } from "./themes";
 import { drawEditedPhoto, type PhotoCellEdit } from "./projects/transforms";
 import { getAssetCrop, getCuratedAsset } from "./assets/registry";
 import type { ReadyAsset } from "./assets/loader";
@@ -125,14 +125,47 @@ function drawSprockets(ctx: CanvasRenderingContext2D, holes: readonly Rect[], in
   ctx.restore();
 }
 
-function drawDatestamp(ctx: CanvasRenderingContext2D, stamp: string, x: number, y: number, size: number) {
-  ctx.fillStyle = "#ff9d45";
-  ctx.shadowColor = "rgba(255, 157, 69, 0.85)";
-  ctx.shadowBlur = 8;
+function isDarkHex(hex: string): boolean {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return false;
+  const n = Number.parseInt(m[1], 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.38;
+}
+
+function drawDatestamp(
+  ctx: CanvasRenderingContext2D,
+  stamp: string,
+  x: number,
+  y: number,
+  size: number,
+  surface: "dark-band" | "light-band" | "photo",
+  ink: string,
+) {
   ctx.font = `italic 700 ${size}px ${fontVar("--font-geist-mono", "monospace")}`;
   ctx.textBaseline = "middle";
+  if (surface === "light-band") {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = ink;
+    ctx.shadowBlur = 0;
+    ctx.fillText(stamp, x, y);
+    ctx.restore();
+    return;
+  }
+  if (surface === "photo") {
+    ctx.fillStyle = "#ffb35c";
+    ctx.shadowColor = "rgba(18, 14, 12, 0.78)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1;
+  } else {
+    ctx.fillStyle = "#ff9d45";
+    ctx.shadowColor = "rgba(255, 157, 69, 0.5)";
+    ctx.shadowBlur = 4;
+  }
   ctx.fillText(stamp, x, y);
   ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
 }
 
 function drawAsset(ctx: CanvasRenderingContext2D, asset: ReadyAsset, x: number, y: number, width: number, height: number) {
@@ -147,10 +180,10 @@ function drawScene(ctx: CanvasRenderingContext2D, input: ComposeInput, x: number
   else scene?.draw(ctx, x, y, width, height);
 }
 
-function drawTemplate(ctx: CanvasRenderingContext2D, input: ComposeInput, width: number, height: number, canFilter: boolean, finish: StripOptions["finish"]) {
+function drawTemplate(ctx: CanvasRenderingContext2D, input: ComposeInput, width: number, height: number, canFilter: boolean, finish: StripOptions["finish"], ink: string) {
   for (const slot of input.template!.slots) {
     const x = slot.x * width, y = slot.y * height, w = slot.width * width, h = slot.height * height;
-    finishedPhoto(ctx, x, y, w, h, finish, input.style.inkColor, KEYLINE_OFFSET, () => {
+    finishedPhoto(ctx, x, y, w, h, finish, ink, KEYLINE_OFFSET, () => {
     ctx.fillStyle = "#d6d3d1"; ctx.fillRect(x, y, w, h);
     const sources = [slot, ...(slot.companions ?? [])].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role));
     const ready = input.together && sources.every(source => input.shots[source.role]?.[source.sourceIndex] && input.cutouts?.[source.role]?.[source.sourceIndex]);
@@ -181,14 +214,14 @@ function drawTemplate(ctx: CanvasRenderingContext2D, input: ComposeInput, width:
   }
 }
 
-function drawTemplateLayers(ctx: CanvasRenderingContext2D, input: ComposeInput, width: number, height: number) {
+function drawTemplateLayers(ctx: CanvasRenderingContext2D, input: ComposeInput, width: number, height: number, ink: string) {
   for (const layer of input.template?.layers ?? []) {
     const x = layer.x * width, y = layer.y * height, w = layer.width * width, h = layer.height * height;
     if (layer.kind === "sticker") {
       const sticker = STICKER_PACKS.flatMap(pack => pack.stickers).find(item => item.slug === layer.slug)!;
       ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(layer.rotation * Math.PI / 180);
       ctx.scale(w / STICKER_BASE, h / STICKER_BASE);
-      drawSticker(ctx, { ...sticker, x: 0, y: 0, scale: 1, rotation: 0 }, layer.style, input.style.inkColor, 1, 1);
+      drawSticker(ctx, { ...sticker, x: 0, y: 0, scale: 1, rotation: 0 }, layer.style, ink, 1, 1);
       ctx.restore(); continue;
     }
     ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(layer.rotation * Math.PI / 180);
@@ -311,14 +344,16 @@ export function composeStrip(
     if (resource) drawAsset(ctx, resource, 0, 0, width, height);
     else { ctx.fillStyle = material.fallback.colour; ctx.fillRect(0, 0, width, height); }
   }
-  getPattern(style.patternId)?.draw(ctx, width, height, style.inkColor);
+  const effectiveInk = material ? (material.captionTone === "light" ? "#faf8f4" : "#262220") : style.inkColor;
+  const darkBand = material ? material.captionTone === "light" : isDarkHex(style.frameColor);
+  getPattern(style.patternId)?.draw(ctx, width, height, effectiveInk);
 
   const filter = getFilter(style.filterId);
   const canFilter = supportsCanvasFilter();
   const geometry = input.template ? null : stripGeometry(layout, options);
-  drawSprockets(ctx, geometry ? geometry.sprockets : options.sprockets ? sprocketHoles(width, height, SPROCKET_MARGIN, height >= width) : [], style.inkColor);
+  drawSprockets(ctx, geometry ? geometry.sprockets : options.sprockets ? sprocketHoles(width, height, SPROCKET_MARGIN, height >= width) : [], effectiveInk);
 
-  if (input.template) drawTemplate(ctx, input, width, height, canFilter, options.finish);
+  if (input.template) drawTemplate(ctx, input, width, height, canFilter, options.finish, effectiveInk);
   for (const cell of geometry?.cells ?? []) {
     const { index: i, x, y, width: cellW, height: cellH, owners, shot: shotIdx } = cell;
 
@@ -342,7 +377,7 @@ export function composeStrip(
     const togetherCell = !!scene && !!together && intendedRoles.length > 0 && presentCuts.length === intendedRoles.length;
 
     let cellFilled = false;
-    finishedPhoto(ctx, x, y, cellW, cellH, options.finish, style.inkColor, Math.min(KEYLINE_OFFSET, geometry!.gap / 4), () => {
+    finishedPhoto(ctx, x, y, cellW, cellH, options.finish, effectiveInk, Math.min(KEYLINE_OFFSET, geometry!.gap / 4), () => {
     ctx.fillStyle = "#d6d3d1";
     ctx.fillRect(x, y, cellW, cellH);
     if (canFilter && filter.css !== "none") ctx.filter = filter.css;
@@ -382,15 +417,11 @@ export function composeStrip(
   const band = geometry?.band ?? canvasBand(width, height, options);
   const stamp = style.showDate && input.capturedAt !== null ? formatStripDate(input.capturedAt ?? new Date().toISOString(), input.captureTimeZone, options.dateFormat) : null;
   const bandDate = options.date === "band" ? stamp : null;
-  if (material && (style.caption || bandDate)) {
-    ctx.fillStyle = style.frameColor;
-    ctx.fillRect(band.x / 2, band.y, width - band.x, band.height);
-  }
   const family = options.font === "serif" ? fontVar("--font-fraunces", "Georgia, serif") : options.font === "mono" ? fontVar("--font-geist-mono", "monospace") : fontVar("--font-geist-sans", "sans-serif");
   const inline = options.footer === "inline", middle = band.y + band.height / 2;
   ctx.textAlign = inline ? "left" : "center";
   if (style.caption) {
-    ctx.fillStyle = style.inkColor;
+    ctx.fillStyle = effectiveInk;
     ctx.font = `600 ${inline ? 30 : 34}px ${family}`;
     ctx.textBaseline = "middle";
     if (inline) ctx.fillText(style.caption, band.x, middle, bandDate ? band.width * 0.6 : band.width);
@@ -398,25 +429,25 @@ export function composeStrip(
   }
   if (bandDate) {
     ctx.textAlign = inline ? "right" : "center";
-    drawDatestamp(ctx, bandDate, inline ? band.x + band.width : width / 2, inline ? middle : band.y + band.height * (style.caption ? 0.78 : 0.55), inline ? 24 : 26);
+    drawDatestamp(ctx, bandDate, inline ? band.x + band.width : width / 2, inline ? middle : band.y + band.height * (style.caption ? 0.78 : 0.55), inline ? 24 : 26, darkBand ? "dark-band" : "light-band", effectiveInk);
   } else if (stamp) {
     const last = lastPhoto(geometry?.cells, input.template?.slots, width, height);
     if (last) {
       const size = Math.max(12, last.height * 0.08);
       ctx.textAlign = "right";
-      drawDatestamp(ctx, stamp, last.x + last.width - size * 0.6, last.y + last.height - size * 0.9, size);
+      drawDatestamp(ctx, stamp, last.x + last.width - size * 0.6, last.y + last.height - size * 0.9, size, "photo", effectiveInk);
     }
   }
 
   if (theme) {
     for (const d of theme.decor) {
-      drawSticker(ctx, d, theme.stickerStyle, style.inkColor, width, height);
+      drawSticker(ctx, { ...d, x: decorX(d.x, width) }, theme.stickerStyle, effectiveInk, width, height);
     }
   }
   for (const s of stickers) {
-    drawSticker(ctx, s, style.stickerStyle, style.inkColor, width, height);
+    drawSticker(ctx, s, style.stickerStyle, effectiveInk, width, height);
   }
-  drawTemplateLayers(ctx, input, width, height);
+  drawTemplateLayers(ctx, input, width, height, effectiveInk);
 
   ctx.restore();
 }

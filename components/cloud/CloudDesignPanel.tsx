@@ -81,7 +81,7 @@ export function CloudDesignPanel({ client, projectId, disabled, onBusy, onOpened
     downloadProjectBlob(new Blob([fresh.rawSnapshot], { type: "application/json" }), `cloud-design-${fresh.revision + 1}.json`);
   });
   return <section className="panel p-4 sm:p-6" aria-labelledby={`${id}-title`} aria-busy={busy}>
-    <div className="flex min-w-0 items-center gap-3"><span className="glyph bg-[#0ea5e9]"><FolderOpen size={18} strokeWidth={2.25} aria-hidden /></span><h3 ref={heading} id={`${id}-title`} tabIndex={-1} className="font-display text-xl leading-tight outline-none">Open a saved design</h3></div>
+    <div className="flex min-w-0 items-center gap-2.5"><FolderOpen size={18} strokeWidth={2.25} className="shrink-0 text-muted-foreground" aria-hidden /><h3 ref={heading} id={`${id}-title`} tabIndex={-1} className="font-display text-xl leading-tight outline-none">Open a saved design</h3></div>
     <p className="mt-3 text-sm text-muted-foreground">Open it as a new project on this device.</p>
     <div className="mt-4 sm:max-w-60"><Dropdown label="Version" showLabel value={checkpoint} disabled={disabled || busy} options={[{ value: "current", label: "Latest" }, { value: "previous", label: "Previous" }]} onChange={value => { setCheckpoint(value as typeof checkpoint); setRecord(null); setChecked(false); setSavedCopy(null); setError(null); }} /></div>
     {error && <p role="alert" className="notice mt-4 border border-destructive/25 bg-destructive/8 font-bold text-destructive">{error}</p>}

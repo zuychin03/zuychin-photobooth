@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { composeStrip, type ComposeInput, type ShotSet } from "../lib/compose";
 import { FRAMES } from "../lib/decor";
-import { getLayout, stripGeometry, type Role } from "../lib/layouts";
+import { CELL_W, getLayout, LAYOUTS, STRIP_MARGIN, stripGeometry, type Role } from "../lib/layouts";
 import { applyProjectEdit, applyTemplateToProject, createProject, editorNeedsV5, validatePhotoProject } from "../lib/projects/model";
 import { recipeSchemaFor, validateRecipeProposal, type RecipeEdit } from "../lib/rtc/recipe-v2";
 import { DEFAULT_STRIP, formatStripDate, isStripDay, storedStrip, stripDateSource, stripDay, validateStripOptions, withStrip, type StripOptions } from "../lib/strip-style";
 import { templateFromProject } from "../lib/templates/from-project";
 import { templateSchemaFor, validateTemplateDesign, validateTemplateRecipe } from "../lib/templates/model";
+import { THEMES } from "../lib/themes";
 import { immutableSource, installCanvasEnvironment, RecordingCanvas } from "./helpers/recording-canvas";
 
 const createdAt = "2026-11-11T00:00:00.000Z", later = "2026-11-11T00:05:00.000Z";
@@ -119,6 +120,25 @@ test("caption band, footer, date placement, font and format each change the text
   assert.match(caption(render(t, inputFor("strip4", { strip: strip({ font: "mono" }) }))).font, /monospace$/);
   assert.match(caption(render(t, inputFor("strip4", { strip: strip({ font: "sans" }) }))).font, /sans-serif$/);
   assert.equal(date(render(t, inputFor("strip4", { strip: strip({ dateFormat: "film" }) }))).text, "'26 11 11");
+});
+
+test("theme stickers stay at the edges of every layout", (t) => {
+  for (const layout of LAYOUTS) for (const theme of THEMES) {
+    const target = render(t, inputFor(layout.id, { theme }));
+    const centres = target.context.transforms.filter(item => item.kind === "translate").slice(-theme.decor.length);
+    theme.decor.forEach((piece, index) => {
+      const x = centres[index].values[0], reach = Math.min(x, target.width - x) + 48 * piece.scale - STRIP_MARGIN;
+      assert(reach <= CELL_W * 0.2, `${theme.id} ${piece.slug} reaches ${Math.round(reach)}px into a ${layout.id} photo`);
+    });
+  }
+});
+
+test("templates draw keylines and ink stickers in the material's ink", (t) => {
+  const project = createProject({ createdAt, captureTimeZone: "UTC", editor: { stickerStyle: "noto", stickers: [{ key: 1, slug: "red_heart", emoji: "❤️", x: 0.5, y: 0.5, scale: 1, rotation: 0 }] } });
+  const target = render(t, inputFor("strip4", { template: templateFromProject(project), materialId: "indigo-bookcloth-v2", strip: strip({ finish: "keyline" }) }));
+  assert.equal(target.context.strokes.length, 4);
+  assert(target.context.strokes.every(item => item.strokeStyle === "#faf8f4"));
+  assert.equal(target.context.textDraws.at(-1)?.fillStyle, "#faf8f4");
 });
 
 test("gradient frames paint top-left to bottom-right", (t) => {

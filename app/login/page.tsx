@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Camera, Loader2, Mail } from "lucide-react";
+import { LoaderCircle, Mail } from "lucide-react";
 import { safeAuthReturnPath } from "@/lib/auth-return-path";
 import { createClient, hasSupabase } from "@/lib/supabase/client";
 
@@ -54,10 +54,7 @@ function LoginInner() {
   return (
     <main className="relative flex min-h-dvh flex-1 items-center justify-center px-4 py-10">
       <div className="page-head glass-strong w-full max-w-sm rounded-[1.75rem] p-6 sm:p-7">
-        <div className="flex flex-col items-center text-center">
-          <span className="glyph size-14 rounded-2xl bg-[#f43f5e]"><Camera size={26} strokeWidth={2.25} aria-hidden /></span>
-          <h1 className="mt-4 font-display text-3xl leading-tight">Sign in</h1>
-        </div>
+        <h1 className="text-center font-display text-3xl leading-tight">Sign in</h1>
 
         {!enabled ? (
           <p className="notice mt-6 text-center text-muted-foreground">
@@ -101,13 +98,23 @@ function LoginInner() {
                   className="field min-h-12 px-4"
                 />
               )}
+              {msg && (
+                <p
+                  role={msg.kind === "error" ? "alert" : "status"}
+                  className={`notice font-bold ${
+                    msg.kind === "error" ? "border border-destructive/25 bg-destructive/8 text-destructive" : "text-success"
+                  }`}
+                >
+                  {msg.text}
+                </p>
+              )}
               <button
                 type="submit"
                 disabled={busy}
                 className="btn btn-primary mt-1 min-h-12 w-full"
               >
                 {busy ? (
-                  <Loader2 size={18} className="animate-spin motion-reduce:animate-none" />
+                  <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" />
                 ) : mode === "magic-link" ? (
                   <>
                     <Mail size={18} /> Send magic link
@@ -117,16 +124,6 @@ function LoginInner() {
                 )}
               </button>
             </form>
-
-            {msg && (
-              <p
-                className={`notice mt-4 font-bold ${
-                  msg.kind === "error" ? "border border-destructive/25 bg-destructive/8 text-destructive" : "text-success"
-                }`}
-              >
-                {msg.text}
-              </p>
-            )}
           </>
         )}
       </div>

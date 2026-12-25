@@ -83,8 +83,9 @@ export default function Home() {
         </div>
 
         <div aria-hidden className="hero-animate hero-animate-delay-3 relative flex items-center justify-center">
-          <StripMockup tilt={-8} className="translate-x-6 translate-y-4" />
-          <StripMockup tilt={4} className="-translate-x-2 -translate-y-2" />
+          {/* Only dates that no other strip overlaps: phones hide the third strip, so the second is in front. */}
+          <StripMockup tilt={-8} dateClassName="max-sm:hidden" className="translate-x-6 translate-y-4" />
+          <StripMockup tilt={4} dateClassName="sm:hidden" className="-translate-x-2 -translate-y-2" />
           <StripMockup tilt={12} className="-translate-x-10 translate-y-6 hidden sm:block" />
         </div>
       </div>

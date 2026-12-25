@@ -20,7 +20,10 @@ import { Section } from "@/components/ui/Section";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Couldn't open the project. Try again, or download its recovery files to be safe.";
 const scopeId = (scope: ProjectScope) => scope.kind === "device" ? "device" : `account:${scope.ownerId}`;
-const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toLocaleString("en-AU", { maximumFractionDigits: 1 })} MiB`;
+const megabytes = (bytes: number) => {
+  const mb = bytes / 1024 / 1024;
+  return mb >= 1024 ? `${(mb / 1024).toLocaleString("en-AU", { maximumFractionDigits: 1 })} GB` : `${mb.toLocaleString("en-AU", { maximumFractionDigits: 1 })} MB`;
+};
 
 async function thumbnail(loaded: LoadedProject): Promise<Blob | null> {
   if (loaded.kind !== "current") return null;
@@ -232,12 +235,12 @@ export default function ProjectsPage() {
         <div className="flex items-center justify-between gap-3 border-b border-border py-2 pr-2 pl-4 sm:pl-5"><h2 id="project-list-title" className="text-sm font-bold text-muted-foreground tabular-nums">{visible.length} {visible.length === 1 ? "project" : "projects"}</h2><button type="button" className="btn btn-plain min-h-10 text-sm" disabled={Boolean(busy) || loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={15} aria-hidden /> Refresh</button></div>
         <ul aria-label="Your projects" className="divide-y divide-border">{page.map(item => <ProjectLibraryRow key={item.key} item={item} thumbnail={thumbnails[item.key]} busy={Boolean(busy)} onAction={act} onRecovery={readRecovery} />)}</ul>
         {visible.length > page.length && <div className="border-t border-border p-3 text-center"><button type="button" onClick={() => setCount(value => value + 20)} className="btn btn-quiet text-sm">Show more projects</button></div>}
-      </section> : !error && <section className="panel flex min-h-64 flex-col items-center justify-center gap-4 px-6 py-12 text-center"><span className="glyph size-14 rounded-2xl bg-[#f43f5e]"><Camera size={26} aria-hidden /></span><h2 className="font-display text-2xl">No projects yet</h2><button type="button" disabled={Boolean(busy) || session.hydrating} onClick={() => void create()} className="btn btn-primary"><Camera size={18} aria-hidden /> Start your first project</button></section>}
+      </section> : !error && <section className="panel flex min-h-64 flex-col items-center justify-center gap-4 px-6 py-12 text-center"><span className="flex size-14 items-center justify-center rounded-full bg-muted text-foreground"><Camera size={26} aria-hidden /></span><h2 className="font-display text-2xl">No projects yet</h2><button type="button" disabled={Boolean(busy) || session.hydrating} onClick={() => void create()} className="btn btn-tinted"><Camera size={18} aria-hidden /> Start your first project</button></section>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Section id="project-backup-title" title="Back up your projects" icon={HardDrive} tone="sky" bodyClassName="mt-3">
           <p className="text-sm text-muted-foreground">Browsers can clear their storage, so export anything you want to keep.</p>
           {estimate && <div className="mt-4">
-            {used !== null && <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden><div className="h-full rounded-full bg-[#0ea5e9]" style={{ width: `${Math.max(2, used * 100)}%` }} /></div>}
+            {used !== null && used >= 0.01 && <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden><div className="h-full rounded-full bg-[#0ea5e9]" style={{ width: `${Math.min(100, used * 100)}%` }} /></div>}
             <p className="mt-2 text-sm font-bold tabular-nums">{estimate.usage !== undefined ? `${megabytes(estimate.usage)} used` : "Storage use unknown"}{estimate.quota !== undefined ? <span className="font-medium text-muted-foreground"> of about {megabytes(estimate.quota)}</span> : null}</p>
           </div>}
           <button type="button" disabled={Boolean(busy) || estimate?.persisted} onClick={() => void persist()} className="btn btn-quiet mt-4 text-sm">{estimate?.persisted ? "Your browser is keeping these files" : "Ask your browser to keep these files"}</button>

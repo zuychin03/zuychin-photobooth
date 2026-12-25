@@ -1,5 +1,24 @@
 # Changelog
 
+## Visual polish (unreleased)
+
+- Strips on indigo bookcloth, ivory cotton and charcoal print captions, patterns, film edges, keylines and ink stickers in the material's own ink, in saved templates too. Dates use that ink on light bands, and amber on dark bands and photos.
+- Theme stickers are smaller and sit clear of the paper's edge. `decorX` keeps them the same distance from the nearer edge in every layout, so wide layouts no longer put them on faces.
+- Then & Now exports outline each photo, caption it in Fraunces and leave the date off when there isn't one.
+- Phones held sideways (up to 540px tall) get a two-column booth and editor, with the camera and strip in their real proportions. The editor's desktop layout uses a `desk` variant that checks the height as well as the width.
+- Screen fill light is a warm white panel around the camera. The retake row fits on 320px phones.
+- The weekly cap notice is a native `<dialog>` that holds keyboard focus and hands it back when it closes.
+- The settings panel in the booth and relay camera no longer takes keyboard focus when the page opens. That drew a pink outline around its first control and made Tab skip the menu.
+- Themes, built-in scenes, room stickers and the frame designer's frames and patterns show the real artwork instead of emoji or a plain list.
+- Event photos are numbered across pages, beside the short code their reports use. Reminder status is in plain words.
+- A room that already has your camera says so after a reload, and only the host is told to let people in.
+- Sign-in has no icon above its title. The kiosk lock, offline and coming-soon pages, and some empty states, have plainer icons.
+- The editor counts as Create in the menu, and the bottom bar always shows its active tab in full.
+- Red text in dark mode is lighter (`--destructive: #fb7c7c`), so errors and delete buttons pass 4.5:1.
+- The scrollbar's 8px is held inside the page instead of a reserved gutter, so the background glow reaches the window's edge. Home no longer shifts while recent projects load.
+- Page entrances are shorter and don't blur. With reduced motion, the countdown, flash and strip print don't animate.
+- "Album" is now Vault or Shared Vault everywhere, and storage sizes read KB, MB and GB.
+
 ## Security fixes (unreleased)
 
 - Partner push notifications only go to the push services the subscribe path already accepts, and give up after 10 seconds.

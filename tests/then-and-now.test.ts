@@ -46,7 +46,7 @@ test("ghost and comparison reuse identical crop/placement, preserve originals an
   drawThenNowComparison(comparison.ctx, reference.value, current.value, p, { ...size, currentDate: "2026-09-23" });
   assert.deepEqual(ghost.draws[0], comparison.draws[0]); assert.deepEqual(ghost.transforms, comparison.transforms.slice(0, 3));
   assert.equal(ghost.ctx.globalAlpha, 1); assert.equal(reference.value.width, 1000); assert.equal(reference.value.height, 2000); assert.equal(current.value.width, 1000);
-  assert.deepEqual(comparison.texts, ["Then · Unknown date", "Now · 23/09/2026", "Selected strip crop"]);
+  assert.deepEqual(comparison.texts, ["Then", "Now · 23/09/2026", "Selected strip crop"]);
 });
 test("output geometry preserves camera aspect and readable labels at sidebar display size", () => {
   const reference = canvas(), current = canvas();
@@ -75,7 +75,7 @@ test("alternating frames label their actual source and reject unbounded outputs"
   const reference = canvas(), current = canvas(), output = canvas(), p = plan();
   drawThenNowAlternatingFrame(output.ctx, reference.value, current.value, p, "then", { width: 800, height: 600, currentDate: null });
   drawThenNowAlternatingFrame(output.ctx, reference.value, current.value, p, "now", { width: 800, height: 600, currentDate: null });
-  assert.equal(output.draws[0][0], reference.value); assert.equal(output.draws[1][0], current.value); assert.deepEqual(output.texts, ["Then · Unknown date", "Now · Unknown date"]);
+  assert.equal(output.draws[0][0], reference.value); assert.equal(output.draws[1][0], current.value); assert.deepEqual(output.texts, ["Then", "Now"]);
   const enormous = canvas(4096, 4096); assert.throws(() => drawThenNowComparison(enormous.ctx, reference.value, current.value, p, { width: 4096, height: 4096, currentDate: null })); assert.equal(enormous.draws.length, 0);
 });
 test("optional preparation retains immutable encoded bytes and disposes only owned decode/preview canvases", async () => {

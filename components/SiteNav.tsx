@@ -102,10 +102,10 @@ export function SiteNav() {
   }, []);
 
   const links = [
-    { href: "/booth", label: "Create", icon: Camera, active: pathname === "/booth" },
+    { href: "/booth", label: "Create", icon: Camera, active: pathname === "/booth" || pathname === "/customize" },
     { href: "/together", label: "Together", icon: Heart, active: /^\/(together|room|relay|challenges)(\/|$)/.test(pathname) },
     { href: "/events", label: "Events", icon: CalendarDays, active: /^\/(events|e|receipt|kiosk-locked)(\/|$)/.test(pathname) },
-    { href: "/projects", label: "Projects", icon: FolderOpen, active: /^\/(projects|customize)(\/|$)/.test(pathname) },
+    { href: "/projects", label: "Projects", icon: FolderOpen, active: pathname.startsWith("/projects") },
     { href: "/templates", label: "Templates", icon: LayoutTemplate, active: pathname.startsWith("/templates") },
     ...(user ? [
       { href: "/memories", label: "Memories", icon: BookHeart, active: pathname.startsWith("/memories") },

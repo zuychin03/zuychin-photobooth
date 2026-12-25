@@ -9,6 +9,8 @@ import { useGlassLens } from "@/components/ui/useGlassLens";
 export interface SiteNavLink { href: string; label: string; active: boolean; icon: LucideIcon }
 
 const MAX_SCROLLED_TABS = 5;
+/** Clears the 20px edge fade. */
+const REVEAL_INSET = 24;
 
 export function MobileNav({ links, canNavigate, collapsible = false, presence = "below-md" }: { links: SiteNavLink[]; collapsible?: boolean; presence?: "below-md" | "shown" | "hidden"; canNavigate(href: string, event: { preventDefault(): void }): boolean }) {
   const tray = useRef<HTMLElement>(null);
@@ -44,7 +46,8 @@ export function MobileNav({ links, canNavigate, collapsible = false, presence = 
     const element = viewport.current;
     if (!element) return;
     const bounds = element.getBoundingClientRect(), item = target.getBoundingClientRect();
-    const offset = item.left < bounds.left ? item.left - bounds.left : item.right > bounds.right ? item.right - bounds.right : 0;
+    const start = bounds.left + REVEAL_INSET, end = bounds.right - REVEAL_INSET;
+    const offset = item.left < start ? item.left - start : item.right > end ? item.right - end : 0;
     if (offset) element.scrollTo({ left: element.scrollLeft + offset, behavior: "instant" });
   };
   const destinationSignature = JSON.stringify(links.map(({ href, label, active }) => [href, label, active]));
@@ -85,10 +88,11 @@ export function MobileNav({ links, canNavigate, collapsible = false, presence = 
     const element = viewport.current;
     if (element) element.scrollTo({ left: end ? element.scrollWidth - element.clientWidth : 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
-  const revealFocus = (event: FocusEvent<HTMLDivElement>) => reveal(event.target);
+  // Pointer focus must not scroll: the tab would slide out from under the press.
+  const revealFocus = (event: FocusEvent<HTMLDivElement>) => { if (event.target.matches(":focus-visible")) reveal(event.target); };
   useLiquidIndicator(options, droplet, `${destinationSignature}:${visible}`);
   useGlassLens(tray, !collapsible && presence !== "hidden");
-  const arrowStyle = "flex h-11 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-accent disabled:opacity-25 disabled:hover:text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  const arrowStyle = "flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-accent disabled:opacity-25 disabled:hover:text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:w-10";
 
   useLayoutEffect(() => {
     const element = tray.current;
@@ -106,6 +110,9 @@ export function MobileNav({ links, canNavigate, collapsible = false, presence = 
   }, [collapsible]);
 
   const tabStyle = "relative z-[1] flex min-h-[3.25rem] min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  const maskImage = fit.overflow && (!edges.start || !edges.end)
+    ? `linear-gradient(to right, ${edges.start ? "black 0px" : "transparent 0px, black 20px"}, ${edges.end ? "black 100%" : "black calc(100% - 20px), transparent 100%"})`
+    : undefined;
   const glass = "glass rounded-full";
   const presenceClass = presence === "below-md" ? "md:hidden" : presence === "hidden" ? "hidden" : "";
   return <>{!collapsible && <div aria-hidden className={`scroll-edge scroll-edge-bottom ${presenceClass}`} data-on="" />}<nav ref={tray} aria-label="Mobile navigation" className={`mobile-tabbar fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-[45] ${presenceClass} ${collapsible ? "right-[calc(0.625rem+env(safe-area-inset-right))] left-[calc(0.625rem+env(safe-area-inset-left))] pointer-events-none flex h-11 justify-end" : `${glass} left-1/2 w-max max-w-[calc(100vw-1.25rem-env(safe-area-inset-left)-env(safe-area-inset-right))] -translate-x-1/2 px-1.5`}`}>
@@ -113,7 +120,7 @@ export function MobileNav({ links, canNavigate, collapsible = false, presence = 
     <div ref={bar} className={`flex items-center gap-1 ${visible ? "mx-auto" : "justify-end"}`}>
       {visible && <div id={panelId} className="contents">
       {fit.overflow && <button type="button" aria-label="Scroll mobile menu to start" aria-controls={scrollId} disabled={edges.start} onClick={() => scroll(false)} className={arrowStyle}><ChevronLeft size={18} aria-hidden /></button>}
-      <div ref={viewport} id={scrollId} onScroll={measureScroll} onFocusCapture={revealFocus} style={fit.cap ? { maxWidth: fit.cap } : undefined} className="scrollbar-hide min-w-0 flex-1 overflow-x-auto overscroll-x-contain rounded-full py-1.5">
+      <div ref={viewport} id={scrollId} onScroll={measureScroll} onFocusCapture={revealFocus} style={{ ...(fit.cap ? { maxWidth: fit.cap } : {}), ...(maskImage ? { maskImage, WebkitMaskImage: maskImage } : {}) }} className="scrollbar-hide min-w-0 flex-1 overflow-x-auto overscroll-x-contain rounded-full py-1.5">
       <div ref={options} className="relative flex w-max min-w-full items-center justify-between gap-0.5">
       <span ref={droplet} aria-hidden className="droplet" />
       {links.map(({ icon: Icon, ...link }) => <Link key={link.href} href={link.href} aria-current={link.active ? "page" : undefined} onNavigate={event => { if (canNavigate(link.href, event)) setExpanded(false); }} className={`${tabStyle} ${link.active ? "text-accent" : "text-foreground/75"}`}>

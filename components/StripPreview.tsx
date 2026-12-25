@@ -5,6 +5,9 @@ import { Expand, X } from "lucide-react";
 import { composeStrip, compositionSize, type ComposeInput } from "@/lib/compose";
 import { createStripPreviewGesture } from "@/lib/strip-preview-gesture";
 
+/** Same test as the desk variant in globals.css. Below it the editor shows one tool at a time and a tap enlarges the strip. */
+export const DESK_QUERY = "(min-width: 768px) and (min-height: 541px)";
+
 export function StripPreview({ input, assetsVersion, children, gesturesEnabled = true, className = "relative" }: {
   input: ComposeInput; assetsVersion: number; children: ReactNode; gesturesEnabled?: boolean; className?: string;
 }) {
@@ -93,10 +96,10 @@ export function StripPreview({ input, assetsVersion, children, gesturesEnabled =
     return () => { window.removeEventListener("resize", draw); window.visualViewport?.removeEventListener("resize", draw); target.width = target.height = 0; };
   }, [open, input, assetsVersion]);
 
-  return <div className={`${className} ${gesturesEnabled ? "max-md:[&_canvas]:[-webkit-touch-callout:none] max-md:[&_canvas]:select-none" : ""}`} onContextMenu={event => {
-    if (gesturesEnabled && event.target instanceof HTMLCanvasElement && window.matchMedia("(max-width: 767px)").matches) event.preventDefault();
+  return <div className={`${className} ${gesturesEnabled ? "[&_canvas]:[-webkit-touch-callout:none] [&_canvas]:select-none" : ""}`} onContextMenu={event => {
+    if (gesturesEnabled && event.target instanceof HTMLCanvasElement && !window.matchMedia(DESK_QUERY).matches) event.preventDefault();
   }} onPointerDown={event => {
-    if (opened.current || !gesturesEnabled || event.defaultPrevented || !event.isPrimary || event.button !== 0 || !(event.target instanceof HTMLCanvasElement) || !window.matchMedia("(max-width: 767px)").matches) return;
+    if (opened.current || !gesturesEnabled || event.defaultPrevented || !event.isPrimary || event.button !== 0 || !(event.target instanceof HTMLCanvasElement) || window.matchMedia(DESK_QUERY).matches) return;
     gesture.current?.start(event.pointerId, event.clientX, event.clientY);
   }}>
     {children}

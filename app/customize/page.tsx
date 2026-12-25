@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Cake,
   Calendar,
   Check,
   ChevronDown,
@@ -15,8 +16,11 @@ import {
   ChevronRight,
   ChevronUp,
   CircleAlert,
+  Clapperboard,
   Crop,
+  Disc3,
   Download,
+  Flower2,
   Heart,
   LoaderCircle,
   Mountain,
@@ -24,6 +28,7 @@ import {
   RotateCcw,
   RotateCw,
   Share2,
+  Sparkle,
   Sticker,
   Trash2,
   Type,
@@ -75,7 +80,7 @@ import { useCuratedAssets } from "@/hooks/useCuratedAssets";
 import { VisualPackPicker } from "@/components/VisualPackPicker";
 import { TemplateSourcePanel } from "@/components/TemplateSourcePanel";
 import { EditorFinishMenu } from "@/components/EditorFinishMenu";
-import { StripPreview } from "@/components/StripPreview";
+import { DESK_QUERY, StripPreview } from "@/components/StripPreview";
 import dynamic from "next/dynamic";
 
 const ExportStudio = dynamic(() => import("@/components/ExportStudio"), { ssr: false });
@@ -121,13 +126,14 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [activeTool, setActiveTool] = useState<EditorTool>("photos");
   const toolScroll = useRef<HTMLDivElement>(null);
-  const toolClass = (tool: EditorTool) => `${activeTool === tool ? "flex" : "hidden"} panel flex-col gap-5 p-4 sm:p-5 md:flex`;
+  const toolClass = (tool: EditorTool) => `${activeTool === tool ? "flex" : "hidden"} panel flex-col gap-5 p-4 sm:p-5 desk:flex`;
   const [pack, setPack] = useState(STICKER_PACKS[0].id);
   const [assetsTick, setAssetsTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const exportTrigger = useRef<HTMLButtonElement>(null);
   const mobileFinishTrigger = useRef<HTMLButtonElement>(null);
+  const saveTrigger = useRef<HTMLButtonElement>(null);
   const [segmentation, setSegmentation] = useState<{ sources: ShotSet; cutouts: ShotSet } | null>(null);
   const cutouts = segmentation?.sources === session.shots ? segmentation.cutouts : null;
   const [segmenting, setSegmenting] = useState(false);
@@ -321,7 +327,7 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!canvasRef.current) return;
-    if (activeTool !== "stickers" && window.matchMedia("(max-width: 767px)").matches) return;
+    if (activeTool !== "stickers" && !window.matchMedia(DESK_QUERY).matches) return;
     const p = toStripCoords(e);
     // topmost sticker wins
     for (let i = stickers.length - 1; i >= 0; i--) {
@@ -535,6 +541,10 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
 
   const activePack = STICKER_PACKS.find((p) => p.id === pack) ?? STICKER_PACKS[0];
 
+  const returnFocus = (trigger: { current: HTMLButtonElement | null }) => requestAnimationFrame(() => {
+    if (mounted.current && document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
+  });
+
   const finishingActions = (compact: boolean) => <>
     <div className={compact ? "contents" : "flex gap-2"}>
       <button type="button" onClick={event => {
@@ -549,7 +559,10 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
         <Share2 size={18} aria-hidden /> {compact && "Share"}
       </button>
     </div>
-    {authEnabled && <button type="button" onClick={saveToTimeline} disabled={saveState === "saving"}
+    {authEnabled && <button type="button" onClick={event => {
+      saveTrigger.current = compact ? mobileFinishTrigger.current : event.currentTarget;
+      void saveToTimeline();
+    }} disabled={saveState === "saving"}
       aria-label={saveState === "saved" ? "Saved to Shared Vault" : user ? "Save to our Shared Vault" : "Sign in to save"}
       className={`btn btn-quiet ${compact ? "w-full text-sm" : "w-full"}`}>
       {saveState === "saved" ? <Check size={18} className="text-success" aria-hidden /> : <Heart size={18} className="text-accent" aria-hidden />}
@@ -558,18 +571,18 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
   </>;
 
   return (
-    <main className="strip-editor relative flex h-[calc(100dvh-var(--app-nav-height,0px)-var(--app-bottom-nav-height,0px))] flex-col overflow-hidden md:flex-row md:items-stretch md:justify-center" aria-busy={restoring || saving || saveState === "saving"} inert={restoring || saving || saveState === "saving"} onKeyDown={event => {
+    <main className="strip-editor relative flex h-[calc(100dvh-var(--app-nav-height,0px)-var(--app-bottom-nav-height,0px))] flex-col overflow-hidden desk:flex-row desk:items-stretch desk:justify-center" aria-busy={restoring || saving || saveState === "saving"} inert={restoring || saving || saveState === "saving"} onKeyDown={event => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || restoring || exportOpen || saving) return;
       const target = event.target as HTMLElement;
       if (target.matches("input, textarea, select, [contenteditable='true']")) return;
       if (event.key.toLowerCase() === "z") { event.preventDefault(); void applyHistory(event.shiftKey ? "redo" : "undo"); }
       else if (event.key.toLowerCase() === "y") { event.preventDefault(); void applyHistory("redo"); }
     }}>
-      <div className="strip-editor-preview relative flex shrink-0 items-center justify-center bg-muted/50 p-3 sm:p-4 md:my-3 md:ml-3 md:max-w-4xl md:flex-1 md:rounded-[2rem] md:p-6 md:shadow-[inset_0_0_0_1px_var(--panel-stroke)]">
+      <div className="strip-editor-preview relative flex shrink-0 items-center justify-center bg-muted/50 p-3 sm:p-4 desk:my-3 desk:ml-3 desk:max-w-4xl desk:flex-1 desk:rounded-[2rem] desk:p-6 desk:shadow-[inset_0_0_0_1px_var(--panel-stroke)]">
         <EditorFinishMenu triggerRef={mobileFinishTrigger}>{finishingActions(true)}</EditorFinishMenu>
         <StripPreview input={input} assetsVersion={assetsTick} gesturesEnabled={activeTool !== "stickers"} className="contents">
         <div
-          className="strip-print w-[min(100%,280px,28dvh*var(--strip-ar))] sm:w-[min(100%,320px,28dvh*var(--strip-ar))] md:w-[min(100%,300px,78dvh*var(--strip-ar))] lg:w-[min(100%,360px,78dvh*var(--strip-ar))]"
+          className="strip-print max-h-[32dvh] w-[min(100%,calc(32dvh*var(--strip-ar)))] sm:max-h-[34dvh] sm:w-[min(100%,calc(34dvh*var(--strip-ar)))] desk:max-h-[76dvh] desk:w-[min(100%,calc(76dvh*var(--strip-ar)))]"
           style={
             {
               aspectRatio: `${stripW} / ${stripH}`,
@@ -595,14 +608,14 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             onLostPointerCapture={onPointerUp}
-            className={`h-full w-full rounded-md shadow-[0_2px_4px_rgb(0_0_0/0.08),0_24px_48px_-16px_rgb(0_0_0/0.35)] md:touch-none ${activeTool === "stickers" ? "touch-none" : "touch-pan-y cursor-zoom-in md:cursor-auto"}`}
+            className={`h-full w-full rounded-md shadow-[0_2px_4px_rgb(0_0_0/0.08),0_24px_48px_-16px_rgb(0_0_0/0.35)] desk:touch-none ${activeTool === "stickers" ? "touch-none" : "touch-pan-y cursor-zoom-in desk:cursor-auto"}`}
           />
         </div>
         </StripPreview>
       </div>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:max-w-md xl:max-w-lg">
-        <div className="shrink-0 space-y-2 px-4 pt-3 pb-2 md:space-y-3 md:px-5 md:pt-5">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden desk:max-w-md xl:desk:max-w-lg">
+        <div className="shrink-0 space-y-2 px-4 pt-3 pb-2 desk:space-y-3 desk:px-5 desk:pt-5">
           <div className="flex items-center justify-between gap-2">
             <button
               onClick={() => void navigate(isShared ? session.roomCode ? `/room/${session.roomCode}` : "/projects" : "/booth")}
@@ -616,19 +629,19 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
             </div>
           </div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h1 className="font-display text-2xl max-md:sr-only">
+            <h1 className="sr-only font-display text-2xl desk:not-sr-only">
               Edit your strip
             </h1>
             <p role="status" className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground">{draft.error || storageError ? <CircleAlert size={14} className="text-destructive" aria-hidden /> : draft.pending || storageStatus === "saving" ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Check size={14} className="text-success" aria-hidden />}{draft.error || storageError ? "Some changes didn't save" : draft.pending || storageStatus === "saving" ? "Saving on this device…" : "Saved on this device"}</p>
           </div>
           {saveError && <p role="alert" className="notice max-h-24 overflow-y-auto border border-destructive/30 bg-destructive/10 font-bold">{saveError}</p>}
-          <div className="-mx-4 overflow-x-auto px-4 pt-1 scrollbar-hide md:hidden">
-            <div className="segmented" role="group" aria-label="Editing tool">
+          <div className="-mx-4 overflow-x-auto px-4 pt-1 scrollbar-hide [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent_100%)] desk:hidden">
+            <div className="segmented pr-4" role="group" aria-label="Editing tool">
               {EDITOR_TOOLS.map(tool => <button key={tool.value} type="button" aria-pressed={activeTool === tool.value} onClick={() => { if (activeTool !== tool.value) { setActiveTool(tool.value); toolScroll.current?.scrollTo({ top: 0 }); } }} className="shrink-0"><tool.icon size={15} aria-hidden />{tool.short}</button>)}
             </div>
           </div>
         </div>
-        <div ref={toolScroll} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-2 pb-4 md:px-5 md:pb-5" aria-label="Editing tools">
+        <div ref={toolScroll} className="strip-editor-tools flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-2 pb-6 desk:px-5" aria-label="Editing tools">
           {!hasShots && <p className="notice">This version has no photos. Press Redo to bring them back, or choose Add photos.</p>}
           {(draft.error || storageError) && <div role="alert" className="notice border border-destructive/30 bg-destructive/10"><p className="font-bold break-words">{draft.error ?? storageError}</p><div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-tinted min-h-10 text-sm" onClick={() => void draft.flush().catch(error => setSaveError(error.message))}>Try saving again</button>{draft.error && <button className="btn btn-plain min-h-10 text-sm" onClick={() => setDiscardingEdits(true)}>Discard unsaved edits</button>}</div></div>}
           {discardingEdits && <div className="notice"><p>Go back to your last saved edits? Unsaved changes will be lost.</p><div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-danger min-h-10 text-sm" onClick={() => void discardEdits()}>Go back to saved edits</button><button className="btn btn-quiet min-h-10 text-sm" onClick={() => setDiscardingEdits(false)}>Keep editing</button></div></div>}
@@ -642,10 +655,10 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
           <h2 className={toolTitle}>Frame &amp; look</h2>
           <section>
             <h3 className={subTitle}>Theme</h3>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-4 gap-2">
               <button
                 onClick={() => applyTheme(null)}
-                className={`flex h-[5.5rem] w-14 flex-col items-center justify-center rounded-2xl border-2 bg-muted text-[0.6875rem] font-bold ${
+                className={`flex h-[5.5rem] w-full flex-col items-center justify-center rounded-2xl border-2 bg-muted text-[0.6875rem] font-bold ${
                   themeId === null ? "border-accent text-foreground" : "border-transparent text-muted-foreground"
                 }`}
               >
@@ -653,13 +666,14 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
               </button>
               {THEMES.map((t) => {
                 const f = FRAMES.find((fr) => fr.id === t.frameId) ?? FRAMES[0];
+                const ThemeIcon = THEME_ICONS[t.id] ?? Sparkle;
                 return (
                   <button
                     key={t.id}
                     onClick={() => applyTheme(t.id)}
                     title={t.name}
                     aria-label={t.name}
-                    className={`w-14 overflow-hidden rounded-2xl border-2 ${
+                    className={`w-full overflow-hidden rounded-2xl border-2 ${
                       themeId === t.id ? "border-accent scale-105" : "border-border"
                     }`}
                   >
@@ -668,10 +682,11 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
                         frameColor={f.color}
                         ink={f.ink}
                         patternId={t.patternId}
-                        className="absolute inset-0 h-full w-full"
+                        scale={2}
+                        className="absolute inset-0 h-full w-full object-cover"
                       />
-                      <span className="absolute inset-0 flex items-center justify-center text-xl">
-                        {t.decor[0].emoji}
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <ThemeIcon size={22} strokeWidth={2} style={{ color: f.ink }} aria-hidden />
                       </span>
                     </span>
                     <span className="block truncate bg-card px-1 py-1 text-center text-[0.6875rem] font-bold">
@@ -832,7 +847,7 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
                     key={p.id}
                     onClick={() => setPack(p.id)}
                     className={`min-h-11 shrink-0 rounded-full px-3.5 text-[0.8125rem] font-bold ${
-                      pack === p.id ? "bg-foreground text-background" : "bg-muted text-muted-foreground"
+                      pack === p.id ? "bg-accent/15 text-accent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_35%,transparent)]" : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {p.name}
@@ -926,65 +941,104 @@ function CustomizeWorkspace({ project }: { project: PhotoProject }) {
           </div>
         </div>
 
-        <div className="mx-4 mb-4 hidden max-h-[35dvh] shrink-0 flex-col gap-2 overflow-y-auto rounded-[1.75rem] p-2 glass md:mx-5 md:mb-5 md:flex">
+        <div className="mx-4 mb-4 hidden max-h-[35dvh] shrink-0 flex-col gap-2 overflow-y-auto rounded-[1.75rem] p-2 glass desk:mx-5 desk:mb-5 desk:flex">
           {finishingActions(false)}
         </div>
       </div>
 
-      {capChoices !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgb(16_10_13/0.32)] p-4 backdrop-blur-[6px] motion-safe:animate-[surface-enter_220ms_ease-out]">
-          <div className="glass-strong flex max-h-[85dvh] w-full max-w-md flex-col gap-4 overflow-hidden rounded-[1.75rem] p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl">
-                  This week&apos;s vault is full
-                </h2>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  You&apos;ve saved {WEEKLY_STRIP_CAP} strips this week. Discard one
-                  to make room, or keep them all and save this next week.
-                </p>
-              </div>
-              <button
-                onClick={() => setCapChoices(null)}
-                aria-label="Cancel"
-                className={roundControl}
-              >
-                <X size={18} aria-hidden />
-              </button>
-            </div>
-
-            {capChoices.some((s) => s.mine) ? (
-              <div className="grid grid-cols-3 gap-3 overflow-y-auto p-0.5">
-                {capChoices
-                  .filter((s) => s.mine)
-                  .map((s) => (
-                    <button
-                      key={s.id}
-                      onClick={() => discardAndSave(s)}
-                      className="group relative overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--panel-stroke)]"
-                      aria-label="Discard this strip and save the new one"
-                    >
-                      {s.url && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={s.url} alt={s.caption ?? "Photo strip"} className="aspect-[3/4] w-full object-cover" />
-                      )}
-                      <span className="absolute inset-0 flex items-center justify-center bg-destructive/0 opacity-0 transition group-hover:bg-destructive/70 group-hover:opacity-100 group-focus-visible:bg-destructive/70 group-focus-visible:opacity-100">
-                        <Trash2 size={20} className="text-white" aria-hidden />
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            ) : (
-              <p className="notice text-muted-foreground">
-                None of your strips from this week can be removed. Download this one
-                instead, or wait for the weekly reset.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-      {exportOpen && <ExportStudio input={input} name={project.name} solo={project.mode === "solo"} settings={editor.exportSettings} onSettingsChange={settings => draft.patch({ exportSettings: settings })} saveError={draft.error || storageError} prepare={prepareExport} close={() => { setExportOpen(false); requestAnimationFrame(() => { if (mounted.current && document.activeElement === document.body) exportTrigger.current?.focus({ preventScroll: true }); }); }} />}
+      <WeeklyCapDialog
+        choices={capChoices}
+        roundControl={roundControl}
+        onClose={() => { setCapChoices(null); returnFocus(saveTrigger); }}
+        onDiscard={discardAndSave}
+      />
+      {exportOpen && <ExportStudio input={input} name={project.name} solo={project.mode === "solo"} settings={editor.exportSettings} onSettingsChange={settings => draft.patch({ exportSettings: settings })} saveError={draft.error || storageError} prepare={prepareExport} close={() => { setExportOpen(false); returnFocus(exportTrigger); }} />}
     </main>
+  );
+}
+
+const THEME_ICONS: Record<string, typeof Cake> = {
+  birthday: Cake,
+  love: Heart,
+  party: Disc3,
+  cinema: Clapperboard,
+  cute: Sparkle,
+  garden: Flower2,
+};
+
+function WeeklyCapDialog({
+  choices,
+  roundControl,
+  onClose,
+  onDiscard,
+}: {
+  choices: TimelineStrip[] | null;
+  roundControl: string;
+  onClose: () => void;
+  onDiscard: (strip: TimelineStrip) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (choices !== null && !dialog.open) dialog.showModal();
+    else if (choices === null && dialog.open) dialog.close();
+  }, [choices]);
+  if (choices === null) return null;
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="weekly-cap-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
+      }}
+      className="glass-strong m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-md flex-col gap-4 overflow-hidden rounded-[1.75rem] border-0 p-5 text-foreground open:flex sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="weekly-cap-title" className="font-display text-xl">
+            This week&apos;s vault is full
+          </h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            You&apos;ve saved {WEEKLY_STRIP_CAP} strips this week. Discard one
+            to make room, or keep them all and save this next week.
+          </p>
+        </div>
+        <button onClick={onClose} aria-label="Cancel" className={roundControl}>
+          <X size={18} aria-hidden />
+        </button>
+      </div>
+      {choices.some((s) => s.mine) ? (
+        <div className="grid grid-cols-3 gap-3 overflow-y-auto p-0.5">
+          {choices
+            .filter((s) => s.mine)
+            .map((s) => (
+              <button
+                key={s.id}
+                onClick={() => onDiscard(s)}
+                className="group relative overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--panel-stroke)]"
+                aria-label="Discard this strip and save the new one"
+              >
+                {s.url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={s.url} alt={s.caption ?? "Photo strip"} className="aspect-[3/4] w-full object-cover" />
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-[#dc2626]/0 opacity-0 transition group-hover:bg-[#dc2626]/70 group-hover:opacity-100 group-focus-visible:bg-[#dc2626]/70 group-focus-visible:opacity-100">
+                  <Trash2 size={20} className="text-white" aria-hidden />
+                </span>
+              </button>
+            ))}
+        </div>
+      ) : (
+        <p className="notice text-muted-foreground">
+          None of your strips from this week can be removed. Download this one
+          instead, or wait for the weekly reset.
+        </p>
+      )}
+    </dialog>
   );
 }
 
@@ -994,11 +1048,13 @@ function PatternPreview({
   frameColor,
   ink,
   patternId,
+  scale = 1,
   className = "",
 }: {
   frameColor: string;
   ink: string;
   patternId: string;
+  scale?: number;
   className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -1013,7 +1069,10 @@ function PatternPreview({
     const h = canvas.height / k;
     ctx.fillStyle = frameColor;
     ctx.fillRect(0, 0, w, h);
-    getPattern(patternId)?.draw(ctx, w, h, ink);
+    const pattern = getPattern(patternId);
+    // Double-pass boosts faint scatter/line motifs so swatches read clearly at 48x64.
+    pattern?.draw(ctx, w, h, ink);
+    pattern?.draw(ctx, w, h, ink);
   }, [frameColor, ink, patternId]);
-  return <canvas ref={ref} width={96} height={128} className={className} />;
+  return <canvas ref={ref} width={96 * scale} height={128 * scale} className={className} />;
 }

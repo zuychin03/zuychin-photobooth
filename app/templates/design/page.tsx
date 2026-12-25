@@ -15,7 +15,7 @@ import { composeStrip, type ComposeInput, type ShotSet } from "@/lib/compose";
 import { FRAMES, STICKER_PACKS, STICKER_STYLES } from "@/lib/decor";
 import { FILTERS } from "@/lib/filters";
 import { getLayout, ROLES, type Role } from "@/lib/layouts";
-import { PATTERNS } from "@/lib/patterns";
+import { getPattern, PATTERNS } from "@/lib/patterns";
 import { createProject } from "@/lib/projects/model";
 import { inspectProjectImage, projectImageToCanvas } from "@/lib/projects/images";
 import { downloadProjectBlob, projectDownloadName } from "@/lib/projects/download";
@@ -262,7 +262,7 @@ function Designer() {
           <Dropdown showLabel label="Selected item" value={selected ?? ""} options={[...design.slots.map((slot, index) => ({ value: slot.id, label: `Photo slot ${index + 1} · ${slot.role}${slot.sourceIndex + 1}` })), ...design.layers.map((layer, index) => ({ value: layer.id, label: `${layer.kind === "text" ? "Text" : layer.kind === "sticker" ? "Sticker" : "PNG"} ${index + 1}` }))]} onChange={setSelected} />
           {item && <div className="space-y-4 border-t border-border pt-4"><div className="grid grid-cols-2 gap-3">{(["x", "y", "width", "height"] as const).map(key => <NumberField key={key} label={`${key === "x" ? "Left" : key === "y" ? "Top" : key === "width" ? "Width" : "Height"} (%)`} value={Number((item[key] * 100).toFixed(2))} min={key === "x" || key === "y" ? 0 : 0.1} max={100} change={value => setBounds(key, value)} />)}</div>
             {slot && <><div className="grid grid-cols-2 gap-3"><Dropdown showLabel label="Person" value={slot.role} options={ROLES.map(role => ({ value: role, label: role }))} onChange={role => updateSlot({ role: role as Role, companions: slot.companions?.filter(source => source.role !== role) })} /><Dropdown showLabel label="Source photo" value={String(slot.sourceIndex)} options={[0, 1, 2, 3].map(index => ({ value: String(index), label: `Photo ${index + 1}` }))} onChange={value => updateSlot({ sourceIndex: Number(value) })} /></div>
-              <NumberField label="Photo zoom" value={slot.crop.zoom} min={1} max={4} change={zoom => updateSlot({ crop: { ...slot.crop, zoom } })} />
+              <label className="block text-sm font-bold">Photo zoom · <span className="tabular-nums">{Number(slot.crop.zoom.toFixed(2))}×</span><input type="range" min={1} max={4} step={0.05} value={slot.crop.zoom} onChange={event => updateSlot({ crop: { ...slot.crop, zoom: Number(event.target.value) } })} className="mt-1 min-h-11 w-full accent-accent" /></label>
               <div className="grid grid-cols-2 gap-3"><NumberField label="Photo pan X" value={slot.crop.offsetX} min={-1} max={1} change={offsetX => updateSlot({ crop: { ...slot.crop, offsetX } })} /><NumberField label="Photo pan Y" value={slot.crop.offsetY} min={-1} max={1} change={offsetY => updateSlot({ crop: { ...slot.crop, offsetY } })} /></div>
               <Dropdown showLabel label="Photo rotation" value={String(slot.crop.rotation)} options={[0, 90, 180, 270].map(value => ({ value: String(value), label: `${value}°` }))} onChange={value => updateSlot({ crop: { ...slot.crop, rotation: Number(value) as 0 | 90 | 180 | 270 } })} />
               <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" checked={slot.crop.mirror} onChange={event => updateSlot({ crop: { ...slot.crop, mirror: event.target.checked } })} className="size-5" /> Mirror photo</label>
@@ -277,7 +277,55 @@ function Designer() {
             </>}
             <button className="btn btn-danger min-h-10 text-sm" disabled={Boolean(slot && design.slots.length === 1)} onClick={() => { edit({ slots: design.slots.filter(value => value.id !== item.id), layers: design.layers.filter(value => value.id !== item.id) }); setSelected(null); }}><Trash2 size={16} aria-hidden /> Remove selected item</button></div>}
         </section>
-        <section className="panel space-y-4 p-4 sm:p-5"><h2 className={panelTitle}>Frame finish</h2><Dropdown showLabel label="Frame colour" value={design.look.frameId} options={FRAMES.map(frame => ({ value: frame.id, label: frame.name }))} onChange={frameId => edit({ look: { ...design.look, frameId } })} /><Dropdown showLabel label="Frame filter" value={design.look.filterId} options={FILTERS.map(filter => ({ value: filter.id, label: filter.name }))} onChange={filterId => edit({ look: { ...design.look, filterId } })} /><Dropdown showLabel label="Pattern" value={design.look.patternId} options={[{ value: "none", label: "None" }, ...PATTERNS.map(pattern => ({ value: pattern.id, label: pattern.name }))]} onChange={patternId => edit({ look: { ...design.look, patternId } })} /><StripStyleControls value={resolveStrip(design.look.strip)} fields={["finish", "sprockets", "band", "footer", "date", "font", "dateFormat"]} onChange={next => edit({ look: withStrip(design.look, next) })} /><label className="block text-sm font-bold">Default caption<input className={`${field} mt-1.5`} value={design.defaults.caption} maxLength={500} onChange={event => edit({ defaults: { ...design.defaults, caption: event.target.value } })} /></label><label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" checked={design.defaults.showDate} onChange={event => edit({ defaults: { ...design.defaults, showDate: event.target.checked } })} className="size-5" /> Show capture date</label></section>
+        <section className="panel space-y-4 p-4 sm:p-5"><h2 className={panelTitle}>Frame finish</h2>
+          <div>
+            <span className="mb-2 block text-sm font-bold">Frame colour</span>
+            <div className="flex flex-wrap gap-2">
+              {FRAMES.map(frame => (
+                <button
+                  key={frame.id}
+                  type="button"
+                  aria-label={frame.name}
+                  aria-pressed={design.look.frameId === frame.id}
+                  title={frame.name}
+                  onClick={() => edit({ look: { ...design.look, frameId: frame.id } })}
+                  className={`h-10 w-10 rounded-full border-2 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] ${design.look.frameId === frame.id ? "scale-110 border-accent" : "border-border"}`}
+                  style={{ background: frame.gradient ? `linear-gradient(135deg, ${frame.gradient[0]}, ${frame.gradient[1]})` : frame.color }}
+                />
+              ))}
+            </div>
+          </div>
+          <Dropdown showLabel label="Frame filter" value={design.look.filterId} options={FILTERS.map(filter => ({ value: filter.id, label: filter.name }))} onChange={filterId => edit({ look: { ...design.look, filterId } })} />
+          <div>
+            <span className="mb-2 block text-sm font-bold">Pattern</span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-pressed={design.look.patternId === "none"}
+                onClick={() => edit({ look: { ...design.look, patternId: "none" } })}
+                className={`flex h-14 w-11 items-center justify-center rounded-xl border-2 bg-muted text-[0.6875rem] font-bold ${design.look.patternId === "none" ? "border-accent text-foreground" : "border-transparent text-muted-foreground"}`}
+              >
+                None
+              </button>
+              {PATTERNS.map(pattern => {
+                const frame = FRAMES.find(item => item.id === design.look.frameId) ?? FRAMES[0];
+                return (
+                  <button
+                    key={pattern.id}
+                    type="button"
+                    title={pattern.name}
+                    aria-label={pattern.name}
+                    aria-pressed={design.look.patternId === pattern.id}
+                    onClick={() => edit({ look: { ...design.look, patternId: pattern.id } })}
+                    className={`h-14 w-11 overflow-hidden rounded-xl border-2 ${design.look.patternId === pattern.id ? "scale-105 border-accent" : "border-border"}`}
+                  >
+                    <DesignerPatternSwatch frameColor={frame.color} ink={frame.ink} patternId={pattern.id} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <StripStyleControls value={resolveStrip(design.look.strip)} fields={["finish", "sprockets", "band", "footer", "date", "font", "dateFormat"]} onChange={next => edit({ look: withStrip(design.look, next) })} /><label className="block text-sm font-bold">Default caption<input className={`${field} mt-1.5`} value={design.defaults.caption} maxLength={500} onChange={event => edit({ defaults: { ...design.defaults, caption: event.target.value } })} /></label><label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" checked={design.defaults.showDate} onChange={event => edit({ defaults: { ...design.defaults, showDate: event.target.checked } })} className="size-5" /> Show capture date</label></section>
         <section className="panel space-y-4 p-4 sm:p-5"><h2 className={panelTitle}>Scenes &amp; textures</h2><VisualPackPicker sceneId={design.look.sceneId} materialId={design.look.materialId} onSceneChange={sceneId => edit({ look: { ...design.look, sceneId } })} onMaterialChange={materialId => edit({ look: { ...design.look, materialId } })} /></section>
         <section className="panel space-y-3 p-4 sm:p-5"><h2 className={panelTitle}>Save or share</h2><p className="text-sm text-muted-foreground">Exported templates never include your photos.</p><label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" checked={includeText} onChange={event => setIncludeText(event.target.checked)} className="size-5" /> Include captions and text in the export</label><div className="flex flex-wrap gap-2"><button className={button} onClick={() => void work(async assertCurrent => { const file = await exportTemplateBundle(makeRecipe(true), filesForDesign(), { includeText }); assertCurrent(); downloadProjectBlob(file, projectDownloadName(name, "pbtemplate")); setStatus("Template exported."); })}><Download size={16} aria-hidden /> Export template</button>{recipe && <button className={button} onClick={() => void save(true)}>Save as a copy</button>}</div></section>
       </div>
@@ -292,6 +340,25 @@ function templateFromRecipe(recipe: TemplateRecipe): TemplateDesign {
 }
 
 function releaseCanvas(canvas: HTMLCanvasElement): void { canvas.width = canvas.height = 0; }
+
+function DesignerPatternSwatch({ frameColor, ink, patternId }: { frameColor: string; ink: string; patternId: string }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const k = canvas.width / 536;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    const w = 536, h = canvas.height / k;
+    ctx.fillStyle = frameColor;
+    ctx.fillRect(0, 0, w, h);
+    const pattern = getPattern(patternId);
+    pattern?.draw(ctx, w, h, ink);
+    pattern?.draw(ctx, w, h, ink);
+  }, [frameColor, ink, patternId]);
+  return <canvas ref={ref} width={88} height={112} className="h-full w-full" aria-hidden />;
+}
 
 function NumberField({ label, value, min, max, change }: { label: string; value: number; min: number; max: number; change: (value: number) => void }) {
   return <label className="block text-sm font-bold">{label}<input key={String(value)} type="number" min={min} max={max} step="any" defaultValue={Number(value.toFixed(4))} className={`${field} mt-1.5 tabular-nums`} onBlur={event => {
