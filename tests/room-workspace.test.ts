@@ -29,11 +29,11 @@ function fixture() {
   const open = (inspect = async () => ({ mime: "image/png" as const, width: 1, height: 1 })) => createRoomWorkspaceStore(binding, { projects: repository(), metadata: metadata(), inspect });
   return { records, projects, open, setFault: () => { failAcknowledgement = true; }, setBeforeSave: (fn: (() => Promise<void>) | null) => { beforeSave = fn; } };
 }
-async function prepared(f = fixture()) {
+async function prepared(f = fixture(), fireAt = Date.now() - 1000) {
   const store = f.open(), draft = await store.loadDraft(roster());
   const recipe = await initialRecipeCommit({ project: draft.project, hostId: MEMBER_A, members: draft.project.participants, availableMediaIds: new Set() });
   await store.saveRecipe(recipe);
-  const capture: RoomCapture = { captureId: CAPTURE_ID, rosterRevision: 1, recipeHash: recipe.recipeHash, shotIds: Array.from({ length: draft.project.capture.requiredShots }, (_, i) => `shot-${i}`), fireAt: Date.now() - 1000, intervalMs: 1000, profile: { shotsPerMember: draft.project.capture.requiredShots, maxPhotoBytes: 1000, maxPhotoPixels: 1000 }, memberIds: [MEMBER_A, MEMBER_B], acks: [MEMBER_A, MEMBER_B], state: "committed" };
+  const capture: RoomCapture = { captureId: CAPTURE_ID, rosterRevision: 1, recipeHash: recipe.recipeHash, shotIds: Array.from({ length: draft.project.capture.requiredShots }, (_, i) => `shot-${i}`), fireAt, intervalMs: 1000, profile: { shotsPerMember: draft.project.capture.requiredShots, maxPhotoBytes: 1000, maxPhotoPixels: 1000 }, memberIds: [MEMBER_A, MEMBER_B], acks: [MEMBER_A, MEMBER_B], state: "committed" };
   await store.prepareRound(capture, recipe);
   return { f, store, draft, recipe, capture };
 }
@@ -59,6 +59,16 @@ test("new room drafts show every admitted role, including four people and gaps a
       const recipe = await initialRecipeCommit({ project: draft.project, hostId: MEMBER_A, members: draft.project.participants, availableMediaIds: new Set() });
       const saved = await store.saveRecipe(recipe); assert.equal(saved.project.capture.requiredShots, fixtureCase.shots);
     }
+    await store.close();
+  }
+});
+
+test("a photo saves whether the device's clock is behind the room's or not", async () => {
+  for (const ahead of [3000, 150, -1000]) {
+    const { store, capture } = await prepared(fixture(), Date.now() + ahead);
+    for (const role of ["A", "B"] as const) await store.saveFrame({ capture, role, shotIndex: 0, blob: png() });
+    const { project } = (await store.loadRound(CAPTURE_ID))!; assert.equal(project.media.length, 2);
+    if (ahead < 0) assert.equal(project.capturedAt, new Date(capture.fireAt).toISOString()); else assert(Date.parse(project.capturedAt!) <= Date.now());
     await store.close();
   }
 });

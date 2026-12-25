@@ -217,7 +217,9 @@ export function createRoomWorkspaceStore(input: RoomWorkspaceBinding, dependenci
       }
       if (previous.sourceOrder[role][shotIndex]) fail("conflict", previous.id);
       const order = [...previous.sourceOrder[role]]; while (order.length <= shotIndex) order.push(null); order[shotIndex] = id;
-      const next = appendProjectMedia(previous, [{ id, kind: "photo", mime: info.mime, bytes: blob.size, width: info.width, height: info.height, participantId: participant.id }], { ...previous.sourceOrder, [role]: order }, new Date(capture.fireAt).toISOString(), now());
+      // The room's clock can be ahead of this device's, and a project can't hold a photo from its own future.
+      const savedAt = now(), firedAt = new Date(capture.fireAt).toISOString();
+      const next = appendProjectMedia(previous, [{ id, kind: "photo", mime: info.mime, bytes: blob.size, width: info.width, height: info.height, participantId: participant.id }], { ...previous.sourceOrder, [role]: order }, firedAt < savedAt ? firedAt : savedAt, savedAt);
       live(); await projects.save(next, new Map([[id, blob]]), previous.revision); live(); return next.id;
     }),
     loadSavedFrame: (captureId, role, shotIndex) => enqueue(async () => {

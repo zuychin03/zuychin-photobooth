@@ -2,6 +2,9 @@ import { inspectProjectImage, type ProjectImageInfo } from "../projects/images";
 import { decodeChunk, encodeChunk, TRANSFER_CHUNK_BYTES, validateTransferManifest, type ControlPayloads, type TransferManifest } from "./protocol";
 import { transferHash, type TransferJournal, type JournalTransfer } from "./transfer-store";
 
+// The channel never drops a piece, so asking again only helps once it has gone quiet. On a slow link it just doubles the load.
+const QUIET_MS = 10_000;
+
 export interface TransferWire {
   control<T extends "transfer-offer" | "transfer-missing" | "transfer-ack">(type: T, payload: ControlPayloads[T]): void;
   binary(bytes: ArrayBuffer): void;
@@ -12,6 +15,7 @@ export class PeerTransfers {
   private incoming = new Map<string, { attempts: number; requested: number[]; timer: ReturnType<typeof setTimeout> | null }>();
   private finalising = new Set<string>();
   private sending = new Set<string>();
+  private lastPieceAt = 0;
   constructor(private readonly options: {
     peerId: string; journal: TransferJournal; wire: TransferWire;
     authorise(manifest: TransferManifest, phase: "offer" | "commit" | "send" | "ack"): Promise<void>;
@@ -56,14 +60,18 @@ export class PeerTransfers {
     pending.attempts++;
     pending.requested = missing.slice(0, 4);
     this.options.wire.control("transfer-missing", { id: item.manifest.id, missing: pending.requested });
-    pending.timer = setTimeout(() => {
+    const retryMs = this.options.retryMs ?? QUIET_MS;
+    const retry = () => {
+      const quiet = Date.now() - this.lastPieceAt;
+      if (quiet < retryMs) { pending.timer = setTimeout(retry, retryMs - quiet); return; }
       void this.options.journal.get(item.manifest.id).then(current => current && this.requestMissing(current)).catch(() => {
         if (!this.controller.signal.aborted) this.options.onIncomplete(item.manifest.id, "transfer_storage_failed");
       });
-    }, this.options.retryMs ?? 2000);
+    };
+    pending.timer = setTimeout(retry, retryMs);
   }
   async receiveChunk(wire: ArrayBuffer): Promise<void> {
-    this.live(); const chunk = decodeChunk(wire);
+    this.live(); const chunk = decodeChunk(wire); this.lastPieceAt = Date.now();
     const item = await this.options.journal.get(chunk.id); this.live();
     if (!item || item.direction !== "receive" || item.manifest.memberId !== this.options.peerId) throw new Error("transfer_identity");
     if (!this.incoming.has(chunk.id) && !item.committed) throw new Error("unexpected_chunk");

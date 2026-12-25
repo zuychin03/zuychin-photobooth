@@ -16,14 +16,15 @@ function fixture(guest = false) {
   const members: RoomState["members"] = [{ id: MEMBER_A, role: "A", displayName: "Host", status: "admitted", connectionEpoch: EPOCH }, { id: MEMBER_B, role: "B", displayName: "Guest", status: "admitted", connectionEpoch: EPOCH }];
   let state: RoomState = { roomId: ROOM_ID, sessionId: SESSION_ID, code: "ABC234", hostId: MEMBER_A, selfId: guest ? MEMBER_B : MEMBER_A, selfRole: guest ? "B" : "A", connectionEpoch: EPOCH, status: "open", locked: false, rosterRevision: 1, expiresAt: Date.now() + 60000, serverNow: Date.now(), members, capture: null };
   let project = createProject({ id: "fixture-room-draft", mode: "duo", role: guest ? "B" : "A", participants: members.map(member => ({ id: member.id, role: member.role! })) });
-  let peerConnected = true, failStart = false;
+  let peerConnected = true, failStart = false, engineNow: number | null = null;
   let failSave = false, failFrame = false, failShare = false, failAcceptance = false, captures = 0, commitCalls = 0, closedStore = false;
   let savedRound: RoomRound | null = null, failLoad = false;
   let roundOrder: PhotoProject["sourceOrder"] | undefined;
   const savedOriginals = new Map<number, Blob>(), savedFrameReads: { role: string; index: number }[] = [];
   const proposals: RoomCaptureProposal[] = [];
   const saved: Blob[] = [], shared: Blob[] = [], duplicates: string[] = [], accepted: number[] = [], recipeWrites: number[] = [];
-  let saveGate: Promise<void> | undefined, startGate: Promise<void> | undefined, openGate: Promise<void> | undefined;
+  let saveGate: Promise<void> | undefined, startGate: Promise<void> | undefined, openGate: Promise<void> | undefined, prepareGate: Promise<void> | undefined, commitGate: Promise<void> | undefined, abortGate: Promise<void> | undefined;
+  const aborts: string[] = [];
   const engines: { options: RoomEngineV2Options; closed: boolean }[] = [];
   const unused = async (): Promise<never> => { throw new Error("unexpected operation"); };
   const store: RoomWorkspaceStore = {
@@ -43,22 +44,23 @@ function fixture(guest = false) {
     openRepository: async () => ({ duplicate: async id => { duplicates.push(id); return { ...project, id: "editable-copy" }; }, close() {} }),
     createEngine: options => { const engine = { options, closed: false }; engines.push(engine); return {
       start: async () => { await startGate; if (failStart) throw new Error("temporary_start_failure"); }, close: () => { engine.closed = true; }, refresh: async () => state, reconnect: async () => {},
-      commitCapture: async () => { commitCalls++; if (commitCalls === 1) throw new Error("offline"); return state.capture!; }, prepareCapture: async proposal => { proposals.push(proposal); return { ...captureFixture(), ...proposal, state: "prepared" }; }, abortCapture: unused,
+      commitCapture: async () => { commitCalls++; await commitGate; if (commitCalls === 1) throw new Error("offline"); return state.capture!; }, prepareCapture: async proposal => { proposals.push(proposal); await prepareGate; return { ...captureFixture(), ...proposal, state: "prepared" }; }, abortCapture: async captureId => { aborts.push(captureId); await abortGate; return { ...captureFixture(), captureId, state: "aborted" }; },
       sendRecipeCommit() {}, sendRecipeProposal() {}, requestCapture() {},
       sendSavedFrame: async (_capture, _index, value) => { shared.push(value); if (failShare) throw new Error("journal_quota"); },
-      get peerReadiness() { return [{ member: members[guest ? 0 : 1], connected: peerConnected }]; },
+      get peerReadiness() { return [{ member: members[guest ? 0 : 1], connected: peerConnected }]; }, get serverNow() { return engineNow; },
     }; },
   };
   const controller = new RoomWorkspaceController(state, { kind: "device" }, deps);
   const connect = () => controller.connect({ readyState: 2, paused: false } as HTMLVideoElement, {} as MediaStream);
-  return { controller, connect, engines, blob, saved, shared, duplicates, accepted, recipeWrites, store, proposals, savedOriginals, savedFrameReads,
+  return { controller, connect, engines, blob, saved, shared, duplicates, accepted, recipeWrites, store, proposals, aborts, savedOriginals, savedFrameReads,
     roundOrder(value: PhotoProject["sourceOrder"]) { roundOrder = value; },
     failLoad(value: boolean) { failLoad = value; },
     setState(value: RoomState) { state = value; }, get state() { return state; }, get captures() { return captures; }, get commitCalls() { return commitCalls; }, get closedStore() { return closedStore; },
     failStart(value: boolean) { failStart = value; },
-    peerConnected(value: boolean) { peerConnected = value; },
+    peerConnected(value: boolean) { peerConnected = value; }, engineNow(value: number | null) { engineNow = value; },
     failSave(value: boolean) { failSave = value; }, failFrame(value: boolean) { failFrame = value; }, failShare(value: boolean) { failShare = value; }, failAcceptance(value: boolean) { failAcceptance = value; },
     saveGate(value?: Promise<void>) { saveGate = value; }, startGate(value?: Promise<void>) { startGate = value; }, openGate(value?: Promise<void>) { openGate = value; },
+    prepareGate(value?: Promise<void>) { prepareGate = value; }, commitGate(value?: Promise<void>) { commitGate = value; }, abortGate(value?: Promise<void>) { abortGate = value; },
   };
 }
 test("camera connection waits for storage and cancelled startup cannot reconnect later", async () => {
@@ -150,7 +152,7 @@ test("explicit new round verifies the incomplete project is durable and never ov
   const f = fixture(); await f.connect();
   const capture = { ...captureFixture(), recipeHash: f.controller.getSnapshot().recipe!.recipeHash };
   f.setState({ ...f.state, capture }); await f.controller.refresh();
-  assert(await f.engines[0].options.readiness(capture));
+  assert(await f.engines[0].options.readiness(capture)); await f.controller.refresh();
   const original = f.controller.getSnapshot().round!;
   await assert.rejects(f.controller.capture(), /not_ready/); assert.equal(f.proposals.length, 0);
   f.failLoad(true); await assert.rejects(f.controller.keepIncompleteRoundAndCapture(), /storage_unavailable/); assert.equal(f.proposals.length, 0);
@@ -167,7 +169,7 @@ test("reload recovery sends only durable own-role occupied slots and never invok
   f.roundOrder({ A: ["own-0", null, "own-2"], B: ["foreign-0"], C: [], D: [] });
   f.savedOriginals.set(0, f.blob); const other = new Blob(["second retained original"], { type: "image/jpeg" }); f.savedOriginals.set(2, other);
   const capture = { ...captureFixture(), recipeHash: f.controller.getSnapshot().recipe!.recipeHash };
-  assert(await f.engines[0].options.readiness(capture));
+  assert(await f.engines[0].options.readiness(capture)); f.setState({ ...f.state, capture }); await f.controller.refresh();
   f.failShare(true); await assert.rejects(f.controller.resumeSavedOriginals(), /journal_quota/); assert.equal(f.captures, 0);
   f.failShare(false); await f.controller.resumeSavedOriginals();
   assert.deepEqual(f.savedFrameReads, [{ role: "A", index: 0 }, { role: "A", index: 0 }, { role: "A", index: 2 }]);
@@ -211,6 +213,99 @@ test("guided rounds freeze four story prompts and a 15-second interval in the ca
   assert.equal(f.proposals[0].recipeHash, f.controller.getSnapshot().recipe?.recipeHash);
   await assert.rejects(f.controller.edit({ kind: "shared", patch: { story: null } }), /not_ready/);
   await f.controller.close();
+});
+
+test("a round started straight after the last one waits until the server will take it, and can be cancelled first", async () => {
+  await Promise.all(["nothing", "cancel", "cancel, then start again", "camera off"].map(async stop => {
+    const f = fixture(); await f.connect();
+    // The server refuses one until five seconds after the last photo.
+    const last = captureFixture(), allowed = Date.now() + 100, fireAt = allowed - 5000 - last.intervalMs;
+    f.setState({ ...f.state, capture: { ...last, fireAt, recipeHash: f.controller.getSnapshot().recipe!.recipeHash } }); await f.controller.refresh();
+    const start = () => f.controller.action(() => f.controller.capture());
+    await start(); assert(f.controller.getSnapshot().capturing, stop); assert.equal(f.proposals.length, 0, stop);
+    if (stop === "camera off") f.controller.disconnect();
+    else if (stop !== "nothing") f.controller.cancelCapture();
+    assert.equal(f.controller.getSnapshot().capturing, stop === "nothing", stop); assert.equal(f.controller.getSnapshot().error, null, stop);
+    if (stop === "cancel, then start again") await start();
+    await new Promise(resolve => setTimeout(resolve, 700));
+    const starts = stop === "nothing" || stop === "cancel, then start again";
+    assert.equal(f.proposals.length, starts ? 1 : 0, stop); assert(!starts || f.proposals[0].fireAt > allowed + 20000, stop);
+    await f.controller.close();
+  }));
+});
+
+test("Cancel round works from the moment it's asked for, leaves the last round as it was, and the host can go again", async () => {
+  for (const moment of ["while it's being set up", "while the others get ready"]) {
+    const f = fixture(), prepare = deferred(), abort = deferred(); await f.connect();
+    const recipe = f.controller.getSnapshot().recipe!, last = { ...captureFixture(), recipeHash: recipe.recipeHash };
+    await f.store.prepareRound(last, recipe); f.setState({ ...f.state, capture: last }); await f.controller.refresh();
+    const settled = (status: string) => { const { capturing, error, round, room, status: now } = f.controller.getSnapshot(); assert.deepEqual({ capturing, error, round: round?.id, capture: room.capture?.captureId, status: now }, { capturing: false, error: null, round: last.captureId, capture: last.captureId, status }, moment); };
+    f.prepareGate(prepare.promise); f.abortGate(abort.promise);
+    const start = () => f.controller.action(() => f.controller.keepIncompleteRoundAndCapture()), first = start();
+    await until(() => f.proposals.length === 1); assert(f.controller.getSnapshot().canCancel, moment);
+    if (moment === "while it's being set up") { f.controller.cancelCapture(); settled("Round cancelled."); assert.equal(f.aborts.length, 0); prepare.resolve(); await first; }
+    else { prepare.resolve(); await first; f.controller.cancelCapture(); settled("Round cancelled."); }
+    await until(() => f.aborts.length === 1); assert.deepEqual(f.aborts, [f.proposals[0].captureId], moment);
+    // The others' answers can still arrive. They mustn't start the round, or bring it back.
+    const cancelled = { ...last, ...f.proposals[0], state: "prepared" as const };
+    f.engines[0].options.onStatus({ kind: "capture-ready", capture: cancelled }); assert(await f.engines[0].options.readiness(cancelled));
+    for (const state of ["prepared", "aborted"] as const) { f.setState({ ...f.state, capture: { ...cancelled, state } }); await f.controller.refresh(); await tick(); settled("Round cancelled."); }
+    assert.equal(f.commitCalls, 0, moment);
+    // The server refuses a new round until it has dropped this one.
+    await f.store.prepareRound(last, recipe); const again = start(); await tick(); assert.equal(f.proposals.length, 1, moment);
+    abort.resolve(); await again; assert.equal(f.proposals.length, 2, moment); assert(f.controller.getSnapshot().capturing, moment); await f.controller.close();
+  }
+});
+
+test("a round can't be cancelled once this device has started it", async () => {
+  const f = fixture(), commit = deferred(); await f.connect(); f.commitGate(commit.promise); await f.controller.capture();
+  assert(f.controller.getSnapshot().canCancel);
+  f.setState({ ...f.state, capture: { ...captureFixture(), ...f.proposals[0], state: "prepared" } }); await f.controller.refresh(); await until(() => f.commitCalls === 1);
+  assert.equal(f.controller.getSnapshot().canCancel, false); f.controller.cancelCapture(); await tick();
+  assert(f.controller.getSnapshot().capturing); assert.deepEqual(f.aborts, []); commit.resolve(); await f.controller.close();
+});
+
+test("everyone is told when a round is cancelled, or runs out of time because someone wasn't ready", async () => {
+  for (const guest of [true, false]) for (const [left, status] of [[15000, "The round was cancelled."], [900, "Someone wasn't ready in time, so the round didn't start."]] as const) {
+    const f = fixture(guest); await f.connect(); if (!guest) await f.controller.capture();
+    const aborted = { ...captureFixture(), ...f.proposals[0], state: "aborted" as const, fireAt: Date.now() + left };
+    if (!guest) { f.engines[0].options.onStatus({ kind: "capture-aborted", capture: { ...aborted, captureId: crypto.randomUUID() } }); assert(f.controller.getSnapshot().capturing, "news of an older round"); }
+    f.engines[0].options.onStatus({ kind: "capture-aborted", capture: aborted });
+    const snapshot = f.controller.getSnapshot(); assert.equal(snapshot.status, status); assert.equal(snapshot.capturing, false); assert.equal(snapshot.error, null); await f.controller.close();
+  }
+});
+
+test("the page moves to a new round when it starts, not when the room is next checked", async () => {
+  for (const guest of [true, false]) {
+    const f = fixture(guest); await f.connect(); const recipe = f.controller.getSnapshot().recipe!;
+    const last = { ...captureFixture(), recipeHash: recipe.recipeHash }, next = { ...last, captureId: crypto.randomUUID() };
+    await f.store.prepareRound(last, recipe); f.setState({ ...f.state, capture: last }); await f.controller.refresh();
+    const shown = () => { const { room, round, savedShots } = f.controller.getSnapshot(); return [room.capture?.captureId, round?.id, savedShots]; };
+    assert(await f.engines[0].options.readiness({ ...next, state: "prepared" })); assert.deepEqual(shown(), [last.captureId, last.captureId, 0]);
+    f.engines[0].options.onStatus({ kind: "capture-committed", capture: next }); assert.deepEqual(shown(), [next.captureId, undefined, 0]);
+    await until(() => f.controller.getSnapshot().round?.id === next.captureId);
+    // An answer sent before the round started can arrive after it.
+    f.setState({ ...f.state, capture: { ...next, state: "prepared" } }); await f.controller.refresh(); assert.deepEqual(shown(), [next.captureId, next.captureId, 0]); await f.controller.close();
+  }
+});
+
+test("the countdown uses the clock that takes the photos, once there is one", async () => {
+  const f = fixture();
+  try {
+    await f.connect(); f.engineNow(123456); assert.equal(f.controller.serverNow, 123456);
+    f.engineNow(null); assert(Math.abs(f.controller.serverNow - Date.now()) < 1000);
+  } finally { await f.controller.close(); }
+});
+
+test("a guest who has been let in is asked for their camera instead of being told to wait", async () => {
+  const f = fixture(true), admitted = f.state;
+  f.setState({ ...admitted, selfRole: null, members: admitted.members.map(member => member.id === MEMBER_B ? { ...member, role: null, status: "pending" } : member) });
+  const controller = new RoomWorkspaceController(f.state, { kind: "device" }, { api: { state: async () => f.state } as unknown as RoomApi, openStore: async () => f.store });
+  try {
+    assert.match(controller.getSnapshot().status, /Waiting for the host to let you in/);
+    f.setState({ ...admitted, rosterRevision: 2, serverNow: Date.now() }); await controller.start(); await controller.refresh();
+    assert.match(controller.getSnapshot().status, /Turn on your camera/);
+  } finally { await controller.close(); await f.controller.close(); }
 });
 
 test("ending without a camera replaces the camera prompt with the terminal room status", async () => {

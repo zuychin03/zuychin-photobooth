@@ -11,11 +11,11 @@ class Channel { label = "photobooth-v2"; ordered = true; readyState = "open"; bu
 class Peer {
   signalingState = "stable"; remoteDescription: RTCSessionDescriptionInit | null = null;
   descriptions: RTCSessionDescriptionInit[] = []; candidates: RTCIceCandidateInit[] = []; closed = false;
-  remoteGate?: Promise<void>; channel = new Channel();
+  remoteGate?: Promise<void>; channel = new Channel(); onicecandidate: ((event: { candidate: null }) => void) | null = null;
   createDataChannel() { return this.channel as unknown as RTCDataChannel; }
   async createOffer() { return { type: "offer" as const, sdp: "fixture-offer" }; }
   async createAnswer() { return { type: "answer" as const, sdp: "fixture-answer" }; }
-  async setLocalDescription(value: RTCSessionDescriptionInit) { this.signalingState = value.type === "offer" ? "have-local-offer" : "stable"; }
+  async setLocalDescription(value: RTCSessionDescriptionInit) { this.signalingState = value.type === "offer" ? "have-local-offer" : "stable"; this.onicecandidate?.({ candidate: null }); }
   async setRemoteDescription(value: RTCSessionDescriptionInit) {
     if (value.type === "answer" && this.signalingState !== "have-local-offer") throw new Error("duplicate_answer_in_stable");
     this.descriptions.push(value); await this.remoteGate; this.remoteDescription = value; this.signalingState = value.type === "offer" ? "have-remote-offer" : "stable";

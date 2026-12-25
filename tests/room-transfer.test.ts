@@ -40,6 +40,19 @@ test("a chunk window stays at four and outgoing sends wait for backpressure befo
   const peer = new PeerTransfers({ peerId: MEMBER_B, journal, wire, authorise: async () => {}, commit: async () => {}, onProgress() {}, onIncomplete() {} });
   try { await peer.receiveMissing({ id: manifest.id, missing: [0, 2, 4, 6] }); assert.deepEqual(sent, ["ready", "chunk", "ready", "chunk", "ready", "chunk", "ready", "chunk"]); await assert.rejects(peer.receiveMissing({ id: manifest.id, missing: [0, 1, 2, 3, 4] }), /invalid_missing/); } finally { peer.close(); }
 });
+test("a slow link isn't asked twice for pieces while any photo is still arriving, only after a silence", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { journal } = memoryJournal(), { manifest, bytes } = await fixture(100000), other = { ...manifest, id: SESSION_ID, shotId: "two" }, asked: string[] = [];
+  const peer = new PeerTransfers({ peerId: MEMBER_A, journal, wire: { control: (type, payload) => { if (type === "transfer-missing") { const { id, missing } = payload as { id: string; missing: number[] }; asked.push(`${id === manifest.id ? "one" : "two"} ${missing}`); } }, binary() {}, writable: async () => {} }, authorise: async () => {}, commit: async () => {}, onProgress() {}, onIncomplete() {} });
+  const pass = async (ms: number) => { t.mock.timers.tick(ms); await new Promise(resolve => setImmediate(resolve)); };
+  const arrive = async (id: string, index: number) => { await pass(6000); await peer.receiveChunk(encodeChunk(id, index, bytes.subarray(index * 16384, (index + 1) * 16384))); };
+  try {
+    await peer.receiveOffer(manifest); await peer.receiveOffer(other);
+    for (const [id, index] of [[manifest.id, 0], [other.id, 0], [other.id, 1], [other.id, 2], [manifest.id, 1]] as const) await arrive(id, index);
+    await pass(9000); assert.deepEqual(asked, ["one 0,1,2,3", "two 0,1,2,3"]);
+    await pass(2000); assert.deepEqual(asked.slice(2).sort(), ["one 2,3,4,5", "two 3,4,5,6"]);
+  } finally { peer.close(); }
+});
 test("a removed peer and a wrong-sender offer cannot reach the project commit boundary", async () => {
   const { journal } = memoryJournal(), { manifest } = await fixture(10); let commits = 0;
   const peer = new PeerTransfers({ peerId: MEMBER_B, journal, wire: { control() {}, binary() {}, writable: async () => {} }, authorise: async () => { throw new Error("removed"); }, commit: async () => { commits++; }, onProgress() {}, onIncomplete() {} });

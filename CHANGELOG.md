@@ -1,5 +1,21 @@
 # Changelog
 
+## Together rooms fix (unreleased)
+
+- Live rooms work when the server is far from its database. A request took about 0.8 seconds, and a round wouldn't start on anything over 0.5, so everyone only saw "That didn't work. Try again". The limit is now 1.2 seconds, and a request makes two database calls instead of three.
+- Devices put their network addresses inside the first connection message. One device could send 20 messages, and the server holds 16.
+- The access check for each photo starts two seconds ahead, and the next photo doesn't wait for the last one to be shared. A slow answer no longer costs the photo. Sharing still asks the server every time.
+- A photo up to a second late still counts (it was a quarter of a second), and the countdown redraws the page once a second instead of ten times, so slow phones keep up.
+- Missing pieces of a photo are asked for again after ten quiet seconds. Asking every two seconds overloaded slow relays and dropped the room.
+- A device whose own clock is wrong can take photos, and the countdown ends as the photo is taken.
+- A round started straight after the last one waits until the server will take it, instead of failing.
+- "Cancel round" works from the moment a round is asked for until the countdown. Everyone is told, the last round stays on screen, and the host can go again. A press used to be ignored at first, and later left the host stuck on 0 photos and showed the guest an error.
+- There is no "Cancel round" in the countdown, because a round that has started can't be called back. The button used to show an error there while the round went on.
+- If someone isn't ready in time, everyone is told and the host can try again. The host's page used to stay on "Getting everyone ready".
+- The countdown shows as soon as a round starts, up to five seconds sooner than before.
+- "Your photo saved, but it didn't reach everyone" waits for the round to end. A guest who has just been let in is asked to turn on their camera.
+- Everyone in a room needs this version, so refresh any page that was already open.
+
 ## Visual polish (unreleased)
 
 - Strips on indigo bookcloth, ivory cotton and charcoal print captions, patterns, film edges, keylines and ink stickers in the material's own ink, in saved templates too. Dates use that ink on light bands, and amber on dark bands and photos.

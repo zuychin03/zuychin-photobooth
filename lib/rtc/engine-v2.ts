@@ -8,9 +8,14 @@ import { openTransferJournal, transferHash, type TransferJournal } from "./trans
 import { PeerTransfers, retainOutgoing } from "./transfer";
 import { validateRecipeCommit, validateRecipeProposal, type RecipeCommit, type RecipeProposal } from "./recipe-v2";
 
+// Network addresses found this soon go inside the offer or answer. A device can find 20, and the server holds 16 waiting messages per person.
+const GATHER_MS = 1500;
+// A device works out the room's time from its fastest request, so past this the photos may not match.
+const MAX_ROUND_TRIP_MS = 1200;
+
 export type RoomV2Status = CaptureProgress
   | { kind: "connecting" | "connected" | "waiting-admission" | "host-absent" | "closed" }
-  | { kind: "capture-ready" | "capture-committed"; capture: RoomCapture }
+  | { kind: "capture-ready" | "capture-committed" | "capture-aborted"; capture: RoomCapture }
   | { kind: "transfer-progress"; transferId: string; memberId: string; received: number; total: number }
   | { kind: "recovery-required"; reason: string; transferId?: string };
 export interface RoomEngineV2Options {
@@ -26,13 +31,14 @@ export interface RoomEngineV2Options {
   onRecipeProposal?(proposal: RecipeProposal, sender: RoomState["members"][number]): Promise<void>;
   onRecipeCommit?(commit: RecipeCommit, sender: RoomState["members"][number]): Promise<void>;
   onCaptureRequest?(sender: RoomState["members"][number]): void | Promise<void>;
-  api?: RoomApi; journal?: TransferJournal; openJournal?: () => Promise<TransferJournal>;
+  api?: RoomApi; journal?: TransferJournal; openJournal?: (now: () => number) => Promise<TransferJournal>;
   createPeer?: (configuration: RTCConfiguration) => RTCPeerConnection;
 }
 interface Peer {
   member: RoomState["members"][number]; pc: RTCPeerConnection; dc: RTCDataChannel | null;
   guard: PeerEnvelopeGuard; seq: number; hello: boolean; transfers: PeerTransfers | null;
   pending: Promise<void>; queued: number; candidates: RTCIceCandidateInit[]; lastCaptureRequestAt: number; signalReceipts: Set<string>; remoteSdp: string | null;
+  gathered: Promise<void>; endGathering: () => void; described: boolean;
 }
 
 export class RoomEngineV2 {
@@ -72,17 +78,25 @@ export class RoomEngineV2 {
   private error(error: unknown) { if (!this.closed) this.options.onError(error instanceof Error ? error.message : "room_unavailable"); }
   private currentPeer(peer: Peer) { return !this.closed && this.peers.get(peer.member.id) === peer; }
   private now() { return Date.now() + this.serverOffset; }
+  // Null until the first answer. The countdown reads it too, so it ends as the photo is taken.
+  get serverNow(): number | null { return Number.isFinite(this.bestRtt) ? Math.round(this.now()) : null; }
   private authorised() { return !this.closed && this.snapshot.status === "open" && this.snapshot.members.some(member => member.id === this.snapshot.selfId && member.status === "admitted" && member.role === this.snapshot.selfRole) && this.now() < this.snapshot.expiresAt && Date.now() - this.lastStateAt < 15000; }
 
   async start(stream: MediaStream): Promise<void> {
     if (this.closed || this.stream) throw new Error("room_already_started");
     this.stream = stream; this.options.onState(this.state); this.status({ kind: "connecting" });
-    this.journal = this.options.journal ?? await (this.options.openJournal?.() ?? openTransferJournal({ scope: this.options.scope, roomId: this.snapshot.roomId, sessionId: this.snapshot.sessionId, selfId: this.snapshot.selfId }));
+    // Expiry times are the room's, and a device's own clock can be minutes out.
+    const now = () => this.now();
+    this.journal = this.options.journal ?? await (this.options.openJournal?.(now) ?? openTransferJournal({ scope: this.options.scope, roomId: this.snapshot.roomId, sessionId: this.snapshot.sessionId, selfId: this.snapshot.selfId }, { now }));
     if (this.closed) { this.journal.close(); return; }
     this.runner = new CaptureRunner({ journal: this.journal, expiresAt: this.snapshot.expiresAt, now: () => this.now(),
-      authorised: async capture => {
-        await this.refresh();
-        return this.authorised() && capture.memberIds.every(id => this.snapshot.members.some(member => member.id === id && member.status === "admitted") && (id === this.snapshot.selfId || this.peers.get(id)?.hello)) && (await this.api.capture(capture.captureId)).state === "committed";
+      authorised: async (capture, answerBy) => {
+        // A slow answer mustn't cost the photo. The last one stands for 15 seconds, and sharing the photo asks again.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([this.refresh().catch(() => {}), new Promise<void>(resolve => { timer = setTimeout(resolve, answerBy - this.now()); })]);
+        clearTimeout(timer);
+        const latest = this.snapshot.capture;
+        return this.authorised() && capture.memberIds.every(id => this.snapshot.members.some(member => member.id === id && member.status === "admitted") && (id === this.snapshot.selfId || this.peers.get(id)?.hello)) && latest?.captureId === capture.captureId && latest.state === "committed";
       },
       capture: (capture, index) => this.captureLocal(capture, index), onProgress: value => this.status(value),
     });
@@ -122,7 +136,7 @@ export class RoomEngineV2 {
       for (const [id, peer] of this.peers) if (!state.members.some(member => member.id === id && member.status === "admitted" && member.connectionEpoch === peer.member.connectionEpoch)) this.dropPeer(id);
       this.options.onState(this.state);
       if (!state.selfRole) { this.status({ kind: "waiting-admission" }); return this.state; }
-      await this.connectPeers();
+      this.connectPeers();
       if (state.capture) await this.observeCapture(state.capture);
       return this.state;
     }).catch(error => {
@@ -134,7 +148,7 @@ export class RoomEngineV2 {
     this.statePending = pending;
     try { return await pending; } finally { if (this.statePending === pending) this.statePending = null; }
   }
-  private async connectPeers() {
+  private connectPeers() {
     if (!this.stream || !this.snapshot.selfRole) return;
     const members = this.snapshot.members.filter(member => member.status === "admitted" && member.id !== this.snapshot.selfId);
     for (const member of members) {
@@ -143,22 +157,42 @@ export class RoomEngineV2 {
       this.startSignals();
       if (this.snapshot.selfRole < member.role!) {
         this.attach(peer, peer.pc.createDataChannel("photobooth-v2", { ordered: true }));
-        const offer = await peer.pc.createOffer(); if (!this.currentPeer(peer)) continue;
-        await peer.pc.setLocalDescription(offer); if (!this.currentPeer(peer)) continue;
-        await this.api.signal({ messageId: crypto.randomUUID(), toMemberId: member.id, connectionEpoch: this.snapshot.connectionEpoch, kind: "sdp", payload: JSON.stringify({ type: offer.type, sdp: offer.sdp, rosterRevision: this.snapshot.rosterRevision, toConnectionEpoch: peer.member.connectionEpoch }) });
+        void this.describe(peer, "createOffer");
       }
     }
   }
+  // Never awaited: a refresh or the next signal can't wait while addresses are found.
+  private async describe(peer: Peer, create: "createOffer" | "createAnswer") {
+    const { connectionEpoch, rosterRevision } = this.snapshot;
+    try {
+      const description = await peer.pc[create](); if (!this.currentPeer(peer)) return;
+      await peer.pc.setLocalDescription(description);
+      const timer = setTimeout(peer.endGathering, GATHER_MS);
+      await peer.gathered; clearTimeout(timer);
+      if (!this.currentPeer(peer)) return;
+      peer.described = true;
+      const { type, sdp } = peer.pc.localDescription ?? description;
+      await this.api.signal({ messageId: crypto.randomUUID(), toMemberId: peer.member.id, connectionEpoch, kind: "sdp", payload: JSON.stringify({ type, sdp, rosterRevision, toConnectionEpoch: peer.member.connectionEpoch }) });
+    } catch (error) { if (this.currentPeer(peer)) this.error(error); }
+  }
   private makePeer(member: RoomState["members"][number]): Peer {
-    const pc = (this.options.createPeer ?? (config => new RTCPeerConnection(config)))({ iceServers: this.options.iceServers });
-    const peer: Peer = { member, pc, dc: null, seq: 0, hello: false, transfers: null, pending: Promise.resolve(), queued: 0, candidates: [], lastCaptureRequestAt: -Infinity, signalReceipts: new Set(), remoteSdp: null,
+    const pc = (this.options.createPeer ?? (config => new RTCPeerConnection(config)))({ iceServers: this.options.iceServers, bundlePolicy: "max-bundle" });
+    let endGathering = () => {};
+    const gathered = new Promise<void>(resolve => { endGathering = resolve; });
+    const peer: Peer = { member, pc, dc: null, seq: 0, hello: false, transfers: null, pending: Promise.resolve(), queued: 0, candidates: [], lastCaptureRequestAt: -Infinity, signalReceipts: new Set(), remoteSdp: null, gathered, endGathering, described: false,
       guard: new PeerEnvelopeGuard({ roomId: this.snapshot.roomId, sessionId: this.snapshot.sessionId, memberId: member.id, connectionEpoch: member.connectionEpoch, rosterRevision: this.snapshot.rosterRevision }),
     };
     this.peers.set(member.id, peer);
     this.stream?.getVideoTracks().forEach(track => pc.addTrack(track, this.stream!));
     pc.onicecandidate = event => {
-      if (!event.candidate || !this.currentPeer(peer)) return;
-      void this.api.signal({ messageId: crypto.randomUUID(), toMemberId: member.id, connectionEpoch: this.snapshot.connectionEpoch, kind: "ice", payload: JSON.stringify({ ...event.candidate.toJSON(), rosterRevision: this.snapshot.rosterRevision, toConnectionEpoch: peer.member.connectionEpoch }) }).catch(error => this.error(error));
+      if (!this.currentPeer(peer)) return;
+      // A relay address takes longest to get, so the others are normally in by then.
+      if (!event.candidate || event.candidate.candidate.includes(" typ relay")) peer.endGathering();
+      if (!event.candidate || !peer.described) return;
+      void this.api.signal({ messageId: crypto.randomUUID(), toMemberId: member.id, connectionEpoch: this.snapshot.connectionEpoch, kind: "ice", payload: JSON.stringify({ ...event.candidate.toJSON(), rosterRevision: this.snapshot.rosterRevision, toConnectionEpoch: peer.member.connectionEpoch }) }).catch(error => {
+        // The others may still connect, so one that doesn't fit isn't a failure.
+        if (this.currentPeer(peer) && !(error instanceof RoomApiError && error.code === "room_full")) this.error(error);
+      });
     };
     pc.ondatachannel = event => { if (this.currentPeer(peer)) this.attach(peer, event.channel); else event.channel.close(); };
     pc.ontrack = event => { if (this.currentPeer(peer) && event.streams[0]) this.options.onRemoteStream(member, event.streams[0]); };
@@ -301,11 +335,7 @@ export class RoomEngineV2 {
       await peer.pc.setRemoteDescription(description); if (!active()) return;
       peer.remoteSdp = fingerprint;
       for (const candidate of peer.candidates.splice(0)) { await peer.pc.addIceCandidate(candidate); if (!active()) return; }
-      if (description.type === "offer") {
-        const answer = await peer.pc.createAnswer(); if (!active()) return;
-        await peer.pc.setLocalDescription(answer); if (!active()) return;
-        await this.api.signal({ messageId: crypto.randomUUID(), toMemberId: peer.member.id, connectionEpoch: epoch, kind: "sdp", payload: JSON.stringify({ type: answer.type, sdp: answer.sdp, rosterRevision: revision, toConnectionEpoch: peer.member.connectionEpoch }) });
-      }
+      if (description.type === "offer") void this.describe(peer, "createAnswer");
     } else {
       const candidate = payload as RTCIceCandidateInit;
       if (typeof candidate.candidate !== "string" || candidate.candidate.length > ROOM_LIMITS.iceBytes || Object.keys(payload).some(key => !["candidate", "sdpMid", "sdpMLineIndex", "usernameFragment"].includes(key))) throw new Error("invalid_signal");
@@ -330,24 +360,38 @@ export class RoomEngineV2 {
       || !capture.memberIds.includes(manifest.memberId) || !capture.shotIds.includes(manifest.shotId) || owner?.role !== manifest.role
       || ![this.snapshot.selfId, peer.member.id].includes(manifest.memberId) || manifest.bytes > capture.profile.maxPhotoBytes || manifest.width * manifest.height > capture.profile.maxPhotoPixels) throw new Error("transfer_not_authorised");
   }
-  private async observeCapture(capture: RoomCapture) {
+  private async observeCapture(capture: RoomCapture): Promise<void> {
+    const before = this.captures.get(capture.captureId)?.state;
+    // Nothing brings an aborted round back, so this is an old answer or one already handled.
+    if (before === "aborted") return;
     this.captures.set(capture.captureId, capture);
     if (!capture.memberIds.includes(this.snapshot.selfId) || capture.rosterRevision !== this.snapshot.rosterRevision) return;
     if (capture.state === "prepared" && !this.acknowledged.has(capture.captureId)) {
       const peersReady = capture.memberIds.every(id => id === this.snapshot.selfId || this.peers.get(id)?.hello);
-      if (this.bestRtt > 500) { this.status({ kind: "recovery-required", reason: "clock_sync_unreliable" }); return; }
+      if (this.bestRtt > MAX_ROUND_TRIP_MS) { this.status({ kind: "recovery-required", reason: "clock_sync_unreliable" }); return; }
       if (!peersReady || !await this.options.readiness(capture) || !this.authorised()) return;
-      await this.api.ack(capture); this.acknowledged.add(capture.captureId); this.status({ kind: "capture-ready", capture });
+      try { await this.api.ack(capture); }
+      catch (error) {
+        // The host can cancel while this answer is on its way.
+        const latest = error instanceof Error && error.message === "state_conflict" ? await this.api.capture(capture.captureId) : null;
+        if (latest?.state !== "aborted") throw error;
+        return this.observeCapture(latest);
+      }
+      this.acknowledged.add(capture.captureId);
+      if (this.captures.get(capture.captureId)?.state !== "aborted") this.status({ kind: "capture-ready", capture });
     } else if (capture.state === "committed" && !this.startedCaptures.has(capture.captureId)) {
       this.startedCaptures.add(capture.captureId);
       this.status({ kind: "capture-committed", capture });
       void this.runner?.run(capture).catch(error => this.error(error));
-    } else if (capture.state === "aborted") this.runner?.cancel("capture_aborted");
+    } else if (capture.state === "aborted") {
+      this.runner?.cancel("capture_aborted");
+      if (before === "prepared") this.status({ kind: "capture-aborted", capture });
+    }
   }
   private async captureLocal(capture: RoomCapture, index: number) {
     const blob = await this.options.captureShot(capture, index);
     this.status({ kind: "local-original-saved", captureId: capture.captureId, shotId: capture.shotIds[index], index });
-    await this.publishLocalFrame(capture, index, blob);
+    return () => this.publishLocalFrame(capture, index, blob);
   }
   private async publishLocalFrame(capture: RoomCapture, index: number, blob: Blob) {
     if (this.closed) throw new Error("room_closed");
@@ -356,10 +400,11 @@ export class RoomEngineV2 {
     const manifest: TransferManifest = { id: crypto.randomUUID(), roomId: this.snapshot.roomId, sessionId: this.snapshot.sessionId, captureId: capture.captureId, shotId: capture.shotIds[index], memberId: this.snapshot.selfId, role: this.snapshot.selfRole!, mime: info.mime, width: info.width, height: info.height, bytes: blob.size, sha256: await transferHash(new Uint8Array(await blob.arrayBuffer())), chunkSize: TRANSFER_CHUNK_BYTES, chunks: Math.ceil(blob.size / TRANSFER_CHUNK_BYTES), expiresAt: this.snapshot.expiresAt };
     const retained = await retainOutgoing(this.journal!, manifest, blob);
     if (retained.committed) return;
-    for (const peer of this.peers.values()) if (peer.hello && capture.memberIds.includes(peer.member.id) && !retained.acknowledgedBy.includes(peer.member.id)) {
+    const waiting = [...this.peers.values()].filter(peer => peer.hello && capture.memberIds.includes(peer.member.id) && !retained.acknowledgedBy.includes(peer.member.id));
+    await Promise.all(waiting.map(async peer => {
       await this.authoriseTransfer(peer, retained.manifest, true);
       this.send(peer, "transfer-offer", retained.manifest);
-    }
+    }));
   }
   async sendSavedFrame(captureId: string, index: number, blob: Blob): Promise<void> {
     const capture = await this.api.capture(captureId);
@@ -400,7 +445,7 @@ export class RoomEngineV2 {
   async lock(locked: boolean) { await this.api.control("lock", { locked }); return this.refresh(); }
   async end() { await this.api.control("end", {}); this.close(); }
   async reconnect() { this.generation++; this.runner?.cancel("reconnecting"); this.closePeers(); this.signalCursor = 0; this.expectedSignalReset = true; await this.refresh(true); this.startSignals(); }
-  private dropPeer(id: string) { const peer = this.peers.get(id); if (!peer) return; this.peers.delete(id); peer.transfers?.close(); peer.dc?.close(); peer.pc.close(); this.options.onPeerDisconnected?.(structuredClone(peer.member)); }
+  private dropPeer(id: string) { const peer = this.peers.get(id); if (!peer) return; this.peers.delete(id); peer.endGathering(); peer.transfers?.close(); peer.dc?.close(); peer.pc.close(); this.options.onPeerDisconnected?.(structuredClone(peer.member)); }
   private closePeers() { for (const id of [...this.peers.keys()]) this.dropPeer(id); }
   close() {
     if (this.closed) return;

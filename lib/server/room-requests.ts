@@ -110,7 +110,7 @@ export function createRoomHandler(operation: Operation, makeStore: (env: Record<
       if (new URL(request.url).search) invalid();
       if (operation === "capabilities") {
         rateHash(request, env);
-        const store = makeStore(env); await store.ready();
+        const store = makeStore(env); await store.ready(true);
         return privateJson({ enabled: true, protocol: 2, limits: ROOM_LIMITS });
       }
       try { requireSameOrigin(request, env); } catch (error) {
