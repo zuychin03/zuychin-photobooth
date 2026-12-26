@@ -32,7 +32,8 @@ class Peer {
   close() {}
 }
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 10));
-async function until(ready: () => boolean) { for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert(ready()); }
+// By the clock: a 5 ms wait takes about 15 ms on Windows, so counting waits gave up three times sooner on Linux.
+async function until(ready: () => boolean) { for (const end = performance.now() + 10000; !ready() && performance.now() < end;) await new Promise(resolve => setTimeout(resolve, 5)); assert(ready()); }
 
 async function room(t: { after(fn: () => void): void }, { guest = false, roundTrip = 0, slowBy = 0, early = ["host", "host", "srflx", "relay"], refuseAddresses = false, cancelDuringAck = false, lostChecks = 0, loseFirst = false, fullFor = 0, holdFirst = false, third = false } = {}) {
   // Each state request moves the clock on, so a slow link costs the test no real time.

@@ -49,7 +49,7 @@ test("repeated committed state polls cannot restart a finished or incomplete cap
     await new Promise(resolve => setImmediate(resolve)); await engine.refresh(); await engine.refresh();
     const count = (kind: RoomV2Status["kind"]) => statuses.filter(status => status.kind === kind).length; assert.equal(count("capture-committed"), 1);
     // Nobody connects before the first photo.
-    for (let i = 0; i < 300 && !count("capture-incomplete"); i++) await new Promise(resolve => setTimeout(resolve, 5));
+    for (const end = performance.now() + 10000; !count("capture-incomplete") && performance.now() < end;) await new Promise(resolve => setTimeout(resolve, 5));
     await engine.refresh(); await engine.refresh(); assert.equal(count("capture-committed"), 1); assert.equal(count("capture-incomplete"), 1);
   } finally { engine.close(); }
 });

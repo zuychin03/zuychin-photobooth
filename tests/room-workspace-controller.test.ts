@@ -11,7 +11,7 @@ import { ROOM_LIMITS, type RoomState, type RoomCaptureProposal } from "../lib/se
 import { initialRecipeCommit, RecipeCoordinator, type RecipeProposal } from "../lib/rtc/recipe-v2";
 import { EPOCH, MEMBER_A, MEMBER_B, ROOM_ID, SESSION_ID, captureFixture } from "./helpers/room-fixture";
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
-async function until(ready: () => boolean) { for (let i = 0; i < 100 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 2)); assert(ready()); }
+async function until(ready: () => boolean) { for (const end = performance.now() + 10000; !ready() && performance.now() < end;) await new Promise(resolve => setTimeout(resolve, 2)); assert(ready()); }
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
 /** Both steps of a photo, as the engine does them. */
 const shoot = async (options: RoomEngineV2Options, capture: ReturnType<typeof captureFixture>, index: number) => { const blob = await options.captureShot(capture, index); if (blob) await options.saveShot(capture, index, blob); return blob; };

@@ -12,6 +12,11 @@ import { projectToEdit } from "../lib/projects/recent";
 import { keepsPhotos } from "../lib/rtc/entry-v2";
 import { roomStillUses } from "../lib/rtc/local-cleanup";
 
+// Node 22, which GitHub's checks run on, has no navigator.locks.
+if (!navigator.locks) {
+  const last = new Map<string, Promise<unknown>>();
+  Object.defineProperty(navigator, "locks", { value: { request(name: string, _: unknown, work: () => Promise<unknown>) { const turn = (last.get(name) ?? Promise.resolve()).then(work); last.set(name, turn.catch(() => {})); return turn; } } });
+}
 const binding = { scope: { kind: "device" as const }, roomId: ROOM_ID, sessionId: SESSION_ID, selfId: MEMBER_A }, CHECKPOINTS = "photobooth-room-workspaces-v2";
 const roster = (): RoomState => ({ roomId: ROOM_ID, sessionId: SESSION_ID, code: "ABC234", hostId: MEMBER_A, selfId: MEMBER_A, selfRole: "A", connectionEpoch: EPOCH, status: "open", locked: false, rosterRevision: 1, serverNow: Date.now(), expiresAt: Date.now() + 60000, capture: null,
   members: [{ id: MEMBER_A, role: "A", displayName: "A", status: "admitted", connectionEpoch: EPOCH }, { id: MEMBER_B, role: "B", displayName: "B", status: "admitted", connectionEpoch: EPOCH }] });

@@ -6,7 +6,7 @@ import { RoomApiError, type RoomApi } from "../lib/rtc/signaling-v2";
 import type { RoomSignal, RoomSignalInput, RoomState } from "../lib/server/room-contract";
 import { EPOCH, MEMBER_A, MEMBER_B, ROOM_ID, SESSION_ID, memoryJournal } from "./helpers/room-fixture";
 const THIRD = "77777777-7777-4777-8777-777777777777", FOURTH = "88888888-8888-4888-8888-888888888888";
-async function until(ready: () => boolean) { for (let i = 0; i < 1000 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert(ready()); }
+async function until(ready: () => boolean) { for (const end = performance.now() + 10000; !ready() && performance.now() < end;) await new Promise(resolve => setTimeout(resolve, 5)); assert(ready()); }
 class Channel { label = "photobooth-v2"; ordered = true; readyState = "open"; bufferedAmount = 0; onmessage: ((event: { data: string }) => void) | null = null; close() {} send() {} }
 class Peer {
   signalingState = "stable"; remoteDescription: RTCSessionDescriptionInit | null = null;
