@@ -17,10 +17,19 @@ export interface RoomStore {
 const READY_MS = 5 * 60_000;
 const readyUntil = new Map<string, number>();
 
-export function createRoomStore(env: Record<string, string | undefined> = process.env): RoomStore {
+function connect(env: Record<string, string | undefined>) {
   const url = supabaseServiceOrigin(env.NEXT_PUBLIC_SUPABASE_URL), key = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key?.trim()) throw new RoomServerError("unavailable", 503);
-  const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) }) } });
+  return { url, client: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) }) } }) };
+}
+// Starting a room clears old ones too, but the last one's names would stay until somebody starts another.
+export async function clearExpiredRooms(env: Record<string, string | undefined> = process.env): Promise<number> {
+  const { data, error } = await connect(env).client.rpc("pb_expire_rooms", { p_limit: 100 });
+  if (error || !Number.isInteger(data)) throw new RoomServerError("unavailable", 503);
+  return data;
+}
+export function createRoomStore(env: Record<string, string | undefined> = process.env): RoomStore {
+  const { url, client } = connect(env);
   const rpc = async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const { data, error } = await client.rpc(name, args);
     if (error) {

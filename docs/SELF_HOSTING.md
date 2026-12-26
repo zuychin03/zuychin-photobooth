@@ -127,7 +127,7 @@ Each worker endpoint needs `Authorization: Bearer <CRON_SECRET>` and valid serve
 
 | Endpoint | What it does and how often |
 | --- | --- |
-| `GET /api/media/maintenance` | Legacy retention, archive, delete and orphan work, plus voice cleanup when voice is on. `/api/retention` is an alias, so don't schedule both. Every 15 minutes, with repeated runs to drain the queue. |
+| `GET /api/media/maintenance` | Legacy retention, archive, delete and orphan work, plus voice cleanup when voice is on and clearing finished rooms when rooms are on. `/api/retention` is an alias, so don't schedule both. Every 15 minutes, with repeated runs to drain the queue. |
 | `GET /api/reminders` | Legacy dates, rituals and opted-in event expiry reminders. Every 15 minutes. |
 | `GET /api/projects/maintenance` | Project original verification and cleanup, one job per lane per call. Uploads must finish within ten minutes, so schedule and load-test enough passes. |
 | `GET /api/events/maintenance` | Event verification and cleanup. Starts at least every 60 seconds, with overlapping runs allowed. A good pass renews a 150-second heartbeat, and a stale heartbeat blocks new uploads. |

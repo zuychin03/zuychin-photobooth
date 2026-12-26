@@ -6,8 +6,8 @@ import { transferHash, type TransferJournal, type JournalTransfer } from "./tran
 const QUIET_MS = 10_000;
 
 export interface TransferWire {
-  control<T extends "transfer-offer" | "transfer-missing" | "transfer-ack">(type: T, payload: ControlPayloads[T]): void;
-  binary(bytes: ArrayBuffer): void;
+  control<T extends "transfer-offer" | "transfer-missing" | "transfer-ack">(type: T, payload: ControlPayloads[T]): void | Promise<void>;
+  binary(bytes: ArrayBuffer): void | Promise<void>;
   writable(signal: AbortSignal): Promise<void>;
 }
 export class PeerTransfers {
@@ -15,6 +15,7 @@ export class PeerTransfers {
   private incoming = new Map<string, { attempts: number; requested: number[]; timer: ReturnType<typeof setTimeout> | null }>();
   private finalising = new Set<string>();
   private sending = new Set<string>();
+  private waiting: TransferManifest[] = [];
   private lastPieceAt = 0;
   constructor(private readonly options: {
     peerId: string; journal: TransferJournal; wire: TransferWire;
@@ -23,29 +24,36 @@ export class PeerTransfers {
     onProgress(id: string, received: number, total: number): void;
     onIncomplete(id: string, reason: string): void;
     onAcknowledged?(manifest: TransferManifest, memberIds: string[]): Promise<void>;
+    /** Whether some of this person's messages are still waiting to be handled. */
+    behind?(): boolean;
     inspect?: (blob: Blob) => Promise<ProjectImageInfo>;
     retryMs?: number;
   }) {}
   close() {
     this.controller.abort();
     for (const item of this.incoming.values()) if (item.timer) clearTimeout(item.timer);
-    this.incoming.clear();
+    this.incoming.clear(); this.waiting = [];
   }
   private live() { if (this.controller.signal.aborted) throw new Error("transfer_closed"); }
-  async offerStored(): Promise<void> {
+  async offerStored(theirs: (manifest: TransferManifest) => Promise<boolean> = async () => true): Promise<void> {
     for (const item of await this.options.journal.list()) {
       this.live();
-      if (item.direction === "send" && !item.committed && !item.acknowledgedBy.includes(this.options.peerId) && item.chunks.every(Boolean)) { await this.options.authorise(item.manifest, "offer"); this.live(); this.options.wire.control("transfer-offer", item.manifest); }
+      if (item.direction === "send" && !item.committed && !item.acknowledgedBy.includes(this.options.peerId) && item.chunks.every(Boolean) && await theirs(item.manifest)) { await this.options.authorise(item.manifest, "offer"); this.live(); await this.options.wire.control("transfer-offer", item.manifest); }
     }
   }
   async receiveOffer(value: TransferManifest): Promise<void> {
     this.live(); const manifest = validateTransferManifest(value);
-    if (manifest.memberId !== this.options.peerId || manifest.expiresAt <= Date.now()) throw new Error("transfer_identity");
+    if (manifest.memberId !== this.options.peerId) throw new Error("transfer_identity");
     await this.options.authorise(manifest, "offer"); this.live();
     const item = await this.options.journal.reserve(manifest, "receive"); this.live();
-    if (item.committed) { this.options.wire.control("transfer-ack", { id: manifest.id, sha256: manifest.sha256 }); return; }
+    if (item.committed) { await this.options.wire.control("transfer-ack", { id: manifest.id, sha256: manifest.sha256 }); return; }
     if (!this.incoming.has(manifest.id)) {
-      if (this.incoming.size >= 4) throw new Error("transfer_capacity");
+      // A slow link can still be busy with the last round's photos when the next ones come.
+      if (this.incoming.size >= 4) {
+        if (this.waiting.some(other => other.id === manifest.id)) return;
+        if (this.waiting.length >= 32) throw new Error("transfer_capacity");
+        this.waiting.push(manifest); return;
+      }
       this.incoming.set(manifest.id, { attempts: 0, requested: [], timer: null });
     }
     await this.requestMissing(item);
@@ -59,11 +67,12 @@ export class PeerTransfers {
     if (pending.attempts >= 8) { this.options.onIncomplete(item.manifest.id, "transfer_retry_exhausted"); return; }
     pending.attempts++;
     pending.requested = missing.slice(0, 4);
-    this.options.wire.control("transfer-missing", { id: item.manifest.id, missing: pending.requested });
+    await this.options.wire.control("transfer-missing", { id: item.manifest.id, missing: pending.requested });
     const retryMs = this.options.retryMs ?? QUIET_MS;
     const retry = () => {
       const quiet = Date.now() - this.lastPieceAt;
-      if (quiet < retryMs) { pending.timer = setTimeout(retry, retryMs - quiet); return; }
+      // A piece that's here but waits behind something slower isn't missing.
+      if (quiet < retryMs || this.options.behind?.()) { pending.timer = setTimeout(retry, Math.max(1000, retryMs - quiet)); return; }
       void this.options.journal.get(item.manifest.id).then(current => current && this.requestMissing(current)).catch(() => {
         if (!this.controller.signal.aborted) this.options.onIncomplete(item.manifest.id, "transfer_storage_failed");
       });
@@ -76,7 +85,7 @@ export class PeerTransfers {
     if (!item || item.direction !== "receive" || item.manifest.memberId !== this.options.peerId) throw new Error("transfer_identity");
     if (!this.incoming.has(chunk.id) && !item.committed) throw new Error("unexpected_chunk");
     await this.options.journal.putChunk(chunk.id, chunk.index, chunk.bytes); this.live();
-    if (item.committed) { this.options.wire.control("transfer-ack", { id: chunk.id, sha256: item.manifest.sha256 }); return; }
+    if (item.committed) { await this.options.wire.control("transfer-ack", { id: chunk.id, sha256: item.manifest.sha256 }); return; }
     const current = await this.options.journal.get(chunk.id); this.live();
     if (!current) throw new Error("transfer_missing");
     const received = current.chunks.reduce((sum, part) => sum + (part?.blob.size ?? 0), 0);
@@ -99,12 +108,15 @@ export class PeerTransfers {
       await this.options.authorise(item.manifest, "commit"); this.live();
       await this.options.commit(item.manifest, blob); this.live();
       await this.options.journal.markCommitted(id); this.live();
-      this.incoming.delete(id);
-      this.options.wire.control("transfer-ack", { id, sha256: item.manifest.sha256 });
+      await this.options.wire.control("transfer-ack", { id, sha256: item.manifest.sha256 });
     } catch (error) {
       if (!this.controller.signal.aborted) this.options.onIncomplete(id, error instanceof Error ? error.message : "transfer_failed");
       throw error;
-    } finally { this.finalising.delete(id); }
+    } finally {
+      this.finalising.delete(id); this.incoming.delete(id);
+      const next = this.waiting.shift();
+      if (next) void this.receiveOffer(next).catch(error => { if (!this.controller.signal.aborted) this.options.onIncomplete(next.id, error instanceof Error ? error.message : "transfer_failed"); });
+    }
   }
   async receiveMissing(payload: ControlPayloads["transfer-missing"]): Promise<void> {
     this.live();
@@ -118,7 +130,7 @@ export class PeerTransfers {
       for (const index of payload.missing) {
         await this.options.wire.writable(this.controller.signal); this.live();
         const chunk = item.chunks[index]!;
-        this.options.wire.binary(encodeChunk(item.manifest.id, index, new Uint8Array(await chunk.blob.arrayBuffer())));
+        await this.options.wire.binary(encodeChunk(item.manifest.id, index, new Uint8Array(await chunk.blob.arrayBuffer())));
       }
     } finally { this.sending.delete(payload.id); }
   }

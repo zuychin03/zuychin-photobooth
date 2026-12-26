@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { createRoomHandler, validateRoomBody } from "../lib/server/room-requests";
-import { RoomServerError, type RoomStore } from "../lib/server/room-store";
+import { clearExpiredRooms, RoomServerError, type RoomStore } from "../lib/server/room-store";
 
 const ROOM = "11111111-1111-4111-8111-111111111111", MEMBER = "22222222-2222-4222-8222-222222222222";
 const env = { PB_ROOM_V2_ENABLED: "true", PB_ROOM_RATE_SECRET: "fixture-only-not-a-real-secret-value", PB_ROOM_TRUSTED_IP_HEADER: "x-fixture-ip", PB_PUBLIC_ORIGIN: "https://booth.example", NODE_ENV: "production" };
@@ -67,4 +67,14 @@ test("untrusted proxy lists and absent schema fail closed without calling room m
   assert.equal((await handler(request({ displayName: "Host" }, "", { "x-fixture-ip": "192.0.2.1, 192.0.2.2" }))).status, 503); assert.equal(created, 0);
   const missing = createRoomHandler("create", () => store({ ready: async () => { throw new Error("raw SQL details"); }, create: async () => { assert.fail("must not create"); } }), () => env);
   const response = await missing(request({ displayName: "Host" })); assert.equal(response.status, 503); assert.deepEqual(await response.json(), { error: "unavailable" });
+});
+
+test("clearing the rooms that are over takes as many as the database allows, and says when it couldn't", async () => {
+  const saved = globalThis.fetch, asked: unknown[] = [], env = { NEXT_PUBLIC_SUPABASE_URL: "https://database.example", SUPABASE_SERVICE_ROLE_KEY: "fixture" };
+  try {
+    globalThis.fetch = async (input, init) => { asked.push([new URL(String(input)).pathname, JSON.parse(String(init?.body))]); return Response.json(7); };
+    assert.equal(await clearExpiredRooms(env), 7); assert.deepEqual(asked, [["/rest/v1/rpc/pb_expire_rooms", { p_limit: 100 }]]);
+    globalThis.fetch = async () => Response.json({ message: "offline" }, { status: 503 }); await assert.rejects(clearExpiredRooms(env), { code: "unavailable" });
+    await assert.rejects(clearExpiredRooms({}), { code: "unavailable" });
+  } finally { globalThis.fetch = saved; }
 });

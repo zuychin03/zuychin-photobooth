@@ -1,9 +1,9 @@
 import { RELAXED_POSE, STORY_DECKS } from "./catalogue";
 
 export interface StoryPlan { readonly version: 1; readonly deckId: string; readonly seed: number; readonly relaxedSteps: readonly number[] }
-export function storyCaptureProgress(fireAt: number, intervalMs: number, now: number) {
+export function storyCaptureProgress(fireAt: number, intervalMs: number, now: number, shots = 4) {
   if (![fireAt, intervalMs, now].every(Number.isFinite) || intervalMs <= 0) throw new Error("invalid_story_timing");
-  const step = Math.min(3, Math.max(0, Math.floor((now - fireAt) / intervalMs) + 1));
+  const step = Math.min(shots - 1, Math.max(0, Math.floor((now - fireAt) / intervalMs) + 1));
   return { step, countdown: Math.max(0, Math.ceil((fireAt + step * intervalMs - now) / 1000)) };
 }
 export function validateStoryPlan(value: unknown): StoryPlan {

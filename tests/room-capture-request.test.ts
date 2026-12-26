@@ -29,7 +29,7 @@ async function setup(guest = false) {
   let prepares = 0; const requests: string[] = [], errors: string[] = [], peer = new Peer();
   const unused = async (): Promise<never> => { throw new Error("unexpected capture operation"); };
   const api: RoomApi = { state: async () => state, signal: async () => ({ cursor: 0 }), poll: async () => ({ cursor: 0, signals: [], serverNow: Date.now(), resetRequired: false }), prepare: async () => { prepares++; return unused(); }, capture: unused, ack: unused, commit: unused, abort: unused, control: async () => ({ ended: true }) };
-  const engine = new RoomEngineV2({ initial: state, scope: { kind: "device" }, iceServers: [], api, journal: memoryJournal().journal, createPeer: () => peer as unknown as RTCPeerConnection, readiness: async () => false, captureShot: unused, commitRemoteFrame: async () => {}, onState() {}, onStatus() {}, onRemoteStream() {}, onError: error => errors.push(error), onCaptureRequest: async sender => { requests.push(sender.id); sender.displayName = "Mutated callback copy"; } });
+  const engine = new RoomEngineV2({ initial: state, scope: { kind: "device" }, iceServers: [], api, journal: memoryJournal().journal, createPeer: () => peer as unknown as RTCPeerConnection, readiness: async () => false, captureShot: unused, saveShot: async () => {}, commitRemoteFrame: async () => {}, onState() {}, onStatus() {}, onRemoteStream() {}, onError: error => errors.push(error), onCaptureRequest: async sender => { requests.push(sender.id); sender.displayName = "Mutated callback copy"; } });
   await engine.start({ getVideoTracks: () => [] } as unknown as MediaStream);
   if (guest) peer.ondatachannel?.({ channel: peer.channel as unknown as RTCDataChannel });
   peer.channel.onopen?.();

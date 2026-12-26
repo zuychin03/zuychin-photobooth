@@ -4,9 +4,8 @@ import { useState } from "react";
 import { LAYOUT_CATEGORIES, type LayoutCategory, type StripLayout } from "@/lib/layouts";
 import { LayoutGlyph } from "@/components/LayoutGlyph";
 
-export function layoutMeta(layout: StripLayout, asynchronous = false): string {
-  const unit = layout.mode === "solo" || asynchronous ? "photo" : "round";
-  return `${layout.shots} ${unit}${layout.shots === 1 ? "" : "s"}${asynchronous && layout.mode !== "solo" ? " each" : ""}`;
+export function layoutMeta(layout: StripLayout): string {
+  return `${layout.shots} photo${layout.shots === 1 ? "" : "s"}${layout.mode === "solo" ? "" : " each"}`;
 }
 
 /** Categories present in a flow's layouts, in catalogue order. */
@@ -22,12 +21,10 @@ interface Props {
   disabled?: boolean;
   isDisabled?(layout: StripLayout): boolean;
   columns?: 2 | 3;
-  /** relays and challenges: people shoot separately, so count photos each instead of rounds */
-  asynchronous?: boolean;
 }
 
 /** Category chips, then tiles for the layouts in that category. */
-export function LayoutPicker({ layouts, value, onChange, label, disabled = false, isDisabled, columns = 3, asynchronous = false }: Props) {
+export function LayoutPicker({ layouts, value, onChange, label, disabled = false, isDisabled, columns = 3 }: Props) {
   const categories = layoutCategories(layouts);
   const current = layouts.find(layout => layout.id === value)?.category ?? categories[0];
   const [chosen, setChosen] = useState<LayoutCategory | null>(null);
@@ -60,7 +57,7 @@ export function LayoutPicker({ layouts, value, onChange, label, disabled = false
             >
               <LayoutGlyph layout={layout} selected={selected} />
               <span className="text-xs leading-tight font-bold whitespace-nowrap">{layout.name}</span>
-              <span className="text-[0.6875rem] tabular-nums">{layoutMeta(layout, asynchronous)}</span>
+              <span className="text-[0.6875rem] tabular-nums">{layoutMeta(layout)}</span>
             </button>
           );
         })}

@@ -63,7 +63,7 @@ export async function runRoomMeshProbe(count: 2 | 4 = 2): Promise<RoomMeshProbeR
       const journal = await openTransferJournal({ scope: { kind: "device" }, roomId, sessionId, selfId: members[index].id }, { databaseName: journalDb }); journals.push(journal);
       engines.push(new RoomEngineV2({ initial: state(index), scope: { kind: "device" }, iceServers: [], api: api(index), journal,
         readiness: async () => true,
-        captureShot: async () => { await persist(index, index, originals[index]); return originals[index]; },
+        captureShot: async () => originals[index], saveShot: () => persist(index, index, originals[index]),
         commitRemoteFrame: async ({ manifest, blob }) => { const owner = members.findIndex(member => member.id === manifest.memberId); if (owner < 0) throw new Error("Unknown fixture owner"); await persist(index, owner, blob); },
         onState() {}, onStatus() {}, onRemoteStream() {}, onError: code => { if (errors.length < 20) errors.push(code); },
       }));

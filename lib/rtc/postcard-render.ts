@@ -12,13 +12,16 @@ import { validateTemplateDesign, type TemplateDesign } from "../templates/model"
 import type { PostcardSource } from "../events/postcard-contract";
 import { ROOM_PHOTO_BUDGET_BYTES, ROOM_PHOTO_BUDGET_PIXELS, type RoomState } from "../server/room-contract";
 import type { WorkspaceSnapshot } from "./workspace-controller";
-import { createRoomApi } from "./signaling-v2";
+import { createRoomApi, roomGroup, sameGroup } from "./signaling-v2";
 
-const changed = () => { throw new Error("The photos or design changed. Refresh the room before making this postcard."); };
+const changed = () => { throw new Error("The photos or design changed. Start the postcard again to use the latest ones."); };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export function roomPostcardPlan(snapshot: WorkspaceSnapshot) {
   const { room, round, recipe } = snapshot, capture = room.capture;
-  if (!round || !recipe || !capture || capture.state !== "committed" || capture.captureId !== round.id || capture.rosterRevision !== room.rosterRevision || room.status !== "open" || snapshot.capturing || snapshot.pendingProposal || snapshot.recoveryRecipe || snapshot.pendingLocalFrames.length) return changed();
+  if (snapshot.capturing) throw new Error("You can make a postcard once this round is over.");
+  if (snapshot.pendingProposal) throw new Error("You can make a postcard once the host confirms your edit.");
+  if (snapshot.pendingLocalFrames.length) throw new Error("You can make a postcard once your own photos have reached everyone.");
+  if (!round || !recipe || !capture || capture.state !== "committed" || capture.captureId !== round.id || !sameGroup(room, capture.memberIds) || room.status !== "open") return changed();
   const project = validatePhotoProject(round), people = room.members.filter(member => capture.memberIds.includes(member.id));
   if (people.length !== capture.memberIds.length || !people.some(member => member.id === room.selfId) || people.some(member => member.status !== "admitted" || !member.role || recipe.recipe.owners[member.role] !== member.id || !project.participants.some(person => person.id === member.id && person.role === member.role)) || !same(project.editor, recipe.recipe.editor)) return changed();
   const used = new Set<string>(); let bytes = 0, pixels = 0;
@@ -31,9 +34,10 @@ export function roomPostcardPlan(snapshot: WorkspaceSnapshot) {
   if (used.size !== capture.memberIds.length * capture.shotIds.length) return changed();
   if (bytes > ROOM_PHOTO_BUDGET_BYTES || pixels > ROOM_PHOTO_BUDGET_PIXELS) throw new Error("These photos are too big to turn into a postcard.");
   const design = templateFromProject(project);
-  if (Object.keys(design.requiredSources).some(role => !project.participants.some(person => person.role === role)) || design.slots.some(slot => slot.companions?.length && !slot.splitFallback)) throw new Error("Switch to a layout with separate photos first. Postcards can't use a Together scene.");
+  if (Object.keys(design.requiredSources).some(role => !project.participants.some(person => person.role === role))) throw new Error("A postcard needs a photo in every spot, and this layout has an empty one.");
+  if (design.slots.some(slot => slot.companions?.length && !slot.splitFallback)) throw new Error("Switch to a layout with separate photos first. Postcards can't use a Together scene.");
   const source: PostcardSource = { kind: "room", id: room.roomId, captureId: capture.captureId };
-  return { source, design, project, fingerprint: JSON.stringify({ project, recipeHash: recipe.recipeHash, recipeRevision: recipe.revision, roomId: room.roomId, sessionId: room.sessionId, selfId: room.selfId, rosterRevision: room.rosterRevision, capture }) };
+  return { source, design, project, fingerprint: JSON.stringify({ project, recipeHash: recipe.recipeHash, recipeRevision: recipe.revision, roomId: room.roomId, sessionId: room.sessionId, selfId: room.selfId, group: roomGroup(room), capture }) };
 }
 type Plan = ReturnType<typeof roomPostcardPlan>;
 export interface RoomPostcardRenderPorts {
@@ -83,7 +87,11 @@ export async function renderRoomPostcard(options: { initial: Plan; current(): Wo
   if (!same(validateTemplateDesign(options.design), initial.design)) return changed();
   occupied = true; const abort = new AbortController(), signal = AbortSignal.any([abort.signal, options.signal]), timer = setTimeout(() => abort.abort(), timeout);
   const current = () => { check(signal); options.assertActive(); if (roomPostcardPlan(options.current()).fingerprint !== initial.fingerprint) changed(); };
-  const authority = async () => { current(); const fresh = await ports.state(initial.source.id, signal); current(); const known = options.current().room; if (fresh.roomId !== known.roomId || fresh.sessionId !== known.sessionId || fresh.selfId !== known.selfId || fresh.status !== "open" || fresh.rosterRevision !== known.rosterRevision || !same(fresh.capture, known.capture) || fresh.members.some(member => initial.project.participants.some(person => person.id === member.id && (person.role !== member.role || member.status !== "admitted"))) || !initial.project.participants.every(person => fresh.members.some(member => member.id === person.id))) changed(); };
+  const authority = async () => {
+    current(); const fresh = await ports.state(initial.source.id, signal); current(); const known = options.current().room;
+    // A round that's being set up, or was cancelled, leaves the last one in place.
+    const capture = fresh.capture && fresh.capture.state !== "committed" ? known.capture : fresh.capture;
+    if (fresh.roomId !== known.roomId || fresh.sessionId !== known.sessionId || fresh.selfId !== known.selfId || fresh.status !== "open" || fresh.rosterRevision !== known.rosterRevision || !same(capture, known.capture) || fresh.members.some(member => initial.project.participants.some(person => person.id === member.id && (person.role !== member.role || member.status !== "admitted"))) || !initial.project.participants.every(person => fresh.members.some(member => member.id === person.id))) changed(); };
   let listener = () => {};
   const work = (async () => {
     const images = new Map<string, HTMLCanvasElement>(); let repository: Pick<ProjectRepository, "load" | "close"> | undefined, prepared: Awaited<ReturnType<RoomPostcardRenderPorts["prepare"]>> | undefined;

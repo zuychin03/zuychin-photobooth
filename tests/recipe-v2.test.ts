@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { LAYOUTS, layoutCells } from "../lib/layouts";
 import { createProject, validatePhotoProject } from "../lib/projects/model";
 import { defaultCellEdit } from "../lib/projects/transforms";
 import { validateTemplateDesign } from "../lib/templates/model";
 import { STICKER_PACKS } from "../lib/decor";
-import { acceptRecipeCommit, canonicalRecipe, chooseRecipeReconnect, hashRecipe, initialRecipeCommit, RecipeCoordinator, RecipeError, validateRecipeCommit, validateRecipeProposal, type RecipeContext, type RecipeEdit, type RecipeProposal } from "../lib/rtc/recipe-v2";
+import { acceptRecipeCommit, canonicalRecipe, chooseRecipeReconnect, hashRecipe, initialRecipeCommit, RecipeCoordinator, RecipeError, recipeSchemaFor, validateRecipeCommit, validateRecipeProposal, type RecipeContext, type RecipeEdit, type RecipeProposal } from "../lib/rtc/recipe-v2";
 import { templateFixture } from "./helpers/template-fixture";
 import { createStoryPlan, relaxStoryStep } from "../lib/stories/model";
 
@@ -226,4 +227,34 @@ test("V3 layouts travel as recipe version 2 so older peers ask for a refresh", a
   const back = await coordinator.commit(host, proposal({ kind: "shared", patch: { layoutId: "duo-alternate" } }, 1));
   assert.equal(back.schemaVersion, 1);
   coordinator.close();
+});
+
+test("a smaller layout drops the crops that no longer have a cell, for everyone", async () => {
+  const base = context(), ctx = { ...base, project: validatePhotoProject({ ...base.project, editor: { ...base.project.editor, layoutId: "duo-twin" } }) }, coordinator = new RecipeCoordinator(await initialRecipeCommit(ctx), () => ctx);
+  const crop = { ...defaultCellEdit(0), zoom: 2 };
+  await coordinator.commit(host, proposal({ kind: "cell", role: "A", cellIndex: 0, value: crop })); await coordinator.commit(guest, proposal({ kind: "cell", role: "B", cellIndex: 7, value: crop }, 1));
+  const before = coordinator.snapshot; assert.deepEqual(Object.keys(before.recipe.editor.cellEdits).sort(), ["0:A", "7:B"]);
+  const after = await coordinator.commit(host, proposal({ kind: "shared", patch: { layoutId: "duo-alternate" } }, 2)); assert.deepEqual(Object.keys(after.recipe.editor.cellEdits), ["0:A"]);
+  assert.equal((await acceptRecipeCommit(before, after, host, ctx)).revision, 3, "the guest's own page takes it too");
+  // Nobody else's crop can go for any other reason.
+  const recipe = { ...before.recipe, editor: { ...before.recipe.editor, cellEdits: { "0:A": crop } } };
+  await assert.rejects(acceptRecipeCommit(before, { ...before, revision: 3, proposalId: crypto.randomUUID(), authorId: host, recipe, recipeHash: await hashRecipe(recipe) }, host, ctx), code("ownership_denied"));
+});
+
+test("a crop follows its photo to another layout, for everyone", async () => {
+  const base = context(), duo = LAYOUTS.filter(layout => layout.mode === "duo"), own = (layout: (typeof LAYOUTS)[number]) => layoutCells(layout).filter(cell => cell.owners.includes("B"));
+  for (const from of duo) for (const to of duo) for (const cell of new Set([own(from)[0], own(from).at(-1)!])) {
+    if (from === to) continue;
+    const ctx = { ...base, project: createProject({ mode: "duo", role: "A", participants: members, editor: { layoutId: from.id } }) }, coordinator = new RecipeCoordinator(await initialRecipeCommit(ctx), () => ctx);
+    const before = await coordinator.commit(guest, { ...proposal({ kind: "cell", role: "B", cellIndex: cell.index, value: { ...defaultCellEdit(cell.shot), zoom: 2 } }), schemaVersion: recipeSchemaFor({ layoutId: from.id }) });
+    const after = await coordinator.commit(host, { ...proposal({ kind: "shared", patch: { layoutId: to.id } }, 1), schemaVersion: recipeSchemaFor({ layoutId: to.id }) }), { cellEdits } = after.recipe.editor;
+    assert.deepEqual(own(to).map(item => cellEdits[`${item.index}:B`]?.sourceIndex ?? item.shot), own(to).map(item => item.shot), `${from.name} to ${to.name}`);
+    assert.equal(own(to).filter(item => cellEdits[`${item.index}:B`]).length, own(to).filter(item => item.shot === cell.shot).length); assert(Object.values(cellEdits).every(edit => edit.zoom === 2));
+    assert.equal((await acceptRecipeCommit(before, after, host, ctx)).revision, 2, "the guest's own page takes it too");
+    if (cell.shot < to.shots) {
+      const back = await coordinator.commit(host, { ...proposal({ kind: "shared", patch: { layoutId: from.id } }, 2), schemaVersion: recipeSchemaFor({ layoutId: from.id }) }); assert.deepEqual(back.recipe.editor.cellEdits, before.recipe.editor.cellEdits, `${from.name}, ${to.name} and back`);
+      assert.equal((await acceptRecipeCommit(after, back, host, ctx)).revision, 3);
+    }
+    coordinator.close();
+  }
 });

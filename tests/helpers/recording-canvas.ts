@@ -13,6 +13,7 @@ interface CanvasState {
   filter: string | undefined;
   fillStyle: unknown;
   clip: Rect | null;
+  zoom: number;
   paint: Pick<RecordingContext, "shadowColor" | "shadowBlur" | "shadowOffsetY" | "strokeStyle" | "lineWidth" | "globalAlpha">;
 }
 
@@ -45,9 +46,12 @@ export class RecordingContext {
   readonly fills: { coordinates: number[]; filter: string | undefined }[] = [];
   readonly texts: { text: string; filter: string | undefined }[] = [];
   readonly transforms: { kind: string; values: number[] }[] = [];
+  readonly pixels: number[][] = [];
+  readonly reads: number[][] = [];
   private readonly stack: CanvasState[] = [];
   private pathRect: Rect | null = null;
   private clipRect: Rect | null = null;
+  private zoom = 1;
 
   constructor(private options: CanvasOptions) {
     this.filter = options.supportsFilter === false ? undefined : "none";
@@ -55,7 +59,7 @@ export class RecordingContext {
 
   save(): void {
     const { shadowColor, shadowBlur, shadowOffsetY, strokeStyle, lineWidth, globalAlpha } = this;
-    this.stack.push({ filter: this.filter, fillStyle: this.fillStyle, clip: this.clipRect, paint: { shadowColor, shadowBlur, shadowOffsetY, strokeStyle, lineWidth, globalAlpha } });
+    this.stack.push({ filter: this.filter, fillStyle: this.fillStyle, clip: this.clipRect, zoom: this.zoom, paint: { shadowColor, shadowBlur, shadowOffsetY, strokeStyle, lineWidth, globalAlpha } });
   }
 
   restore(): void {
@@ -64,11 +68,22 @@ export class RecordingContext {
     this.filter = state.filter;
     this.fillStyle = state.fillStyle;
     this.clipRect = state.clip;
+    this.zoom = state.zoom;
     Object.assign(this, state.paint);
   }
 
   get savedStateCount(): number {
     return this.stack.length;
+  }
+
+  // Every pixel starts as the same dark red.
+  getImageData(x: number, y: number, width: number, height: number): ImageData {
+    this.reads.push([x, y, width, height]);
+    return { width, height, data: new Uint8ClampedArray(width * height * 4).map((_, index) => [120, 40, 20, 255][index % 4]) } as unknown as ImageData;
+  }
+
+  putImageData(image: ImageData): void {
+    this.pixels.push([...image.data.slice(0, 4)]);
   }
 
   translate(...values: number[]): void {
@@ -77,6 +92,12 @@ export class RecordingContext {
 
   scale(...values: number[]): void {
     this.transforms.push({ kind: "scale", values });
+    this.zoom *= values[0];
+  }
+
+  // Strips are only ever scaled the same both ways.
+  getTransform(): Pick<DOMMatrix, "a" | "d"> {
+    return { a: this.zoom, d: this.zoom };
   }
 
   rotate(...values: number[]): void {

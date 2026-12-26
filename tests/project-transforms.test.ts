@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultCellEdit, photoPlacement, validateCellEdit } from "../lib/projects/transforms";
+import { cropsForLayout, defaultCellEdit, photoPlacement, validateCellEdit } from "../lib/projects/transforms";
+import { LAYOUTS, layoutCells } from "../lib/layouts";
 import { composeStrip, stripToBlob, type ComposeInput } from "../lib/compose";
 import { getLayout } from "../lib/layouts";
 import { installCanvasEnvironment, immutableSource, RecordingCanvas } from "./helpers/recording-canvas";
@@ -46,4 +47,22 @@ test("preview and export use identical photo edits and the saved capture timezon
   assert.equal(canvas.context.texts.at(-1)?.text, "22·09·2026");
   assert.equal(canvas.context.texts.at(-1)?.filter, "none");
   assert.deepEqual([value.shots.A![1]!.width, value.shots.A![1]!.height], [800, 1200]);
+});
+
+test("a crop follows its photo to another layout, and a photo that was put in a slot stays there", () => {
+  const crop = (sourceIndex: number, zoom = 1) => ({ ...defaultCellEdit(sourceIndex), zoom }), move = (edits: Record<string, ReturnType<typeof crop>>, from: string, to: string) => cropsForLayout(edits, from, to);
+  // B's second photo is in slot 2 of Taking turns, and in slot 4 of Twin strips.
+  assert.deepEqual(move({ "1:B": crop(1, 2) }, "duo-alternate", "duo-twin"), { "3:B": crop(1, 2) }); assert.deepEqual(move({ "3:B": crop(1, 2) }, "duo-twin", "duo-alternate"), { "1:B": crop(1, 2) });
+  assert.deepEqual(move({ "1:B": crop(3) }, "duo-alternate", "duo-twin"), { "1:B": crop(3) }); assert.deepEqual(move({ "3:B": crop(0), "1:B": crop(1, 2) }, "duo-alternate", "duo-twin"), { "3:B": crop(0) }, "what somebody chose for a slot wins");
+  assert.deepEqual(move({ "7:B": crop(0), "0:A": crop(0, 2) }, "duo-twin", "duo-alternate"), { "0:A": crop(0, 2) }); assert.deepEqual(move({ "3:A": crop(3, 2) }, "strip4", "strip4"), { "3:A": crop(3, 2) });
+});
+
+test("trying another layout and going back keeps every crop", () => {
+  for (const from of LAYOUTS) for (const through of LAYOUTS) {
+    if (from.mode !== through.mode || through.shots < from.shots) continue;
+    const crops = Object.fromEntries(layoutCells(from).flatMap(cell => cell.owners.map(role => [`${cell.index}:${role}`, { ...defaultCellEdit(cell.shot), zoom: 2 }] as const))), there = cropsForLayout(crops, from.id, through.id);
+    // Together scenes draw everyone in every slot, so a crop that isn't shown can't sit in a slot for another photo.
+    for (const [key, crop] of Object.entries(there)) assert.equal(layoutCells(through)[Number(key.split(":")[0])].shot, crop.sourceIndex);
+    assert.deepEqual(cropsForLayout(there, through.id, from.id), crops, `${from.name}, ${through.name} and back`);
+  }
 });

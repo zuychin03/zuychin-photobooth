@@ -43,6 +43,18 @@ test("maintenance reports retries instead of counting them as completed deletion
   assert.deepEqual(await response.json(), { enqueued: 3, processed: 2, completed: 1, retrying: 1, failed: 0, weekStart: capabilities.week_start });
 });
 
+test("rooms that are over are cleared with the rest, and a failure there doesn't stop the media work", async () => {
+  let processed = 0; const adapter: MaintenanceAdapter = { capabilities: async () => capabilities, enqueue: async () => 0, process: async () => { processed++; return []; } };
+  const run = async (enabled: string | undefined, clear: () => Promise<number>) => {
+    const response = await createMaintenanceHandler(() => adapter, () => ({ ...env, PB_ROOM_V2_ENABLED: enabled }), undefined, clear)(new Request("https://booth.example/api/media/maintenance", { headers: { authorization: "Bearer test-only-secret" } }));
+    return [response.status, (await response.json()).rooms];
+  };
+  assert.deepEqual(await run("true", async () => 3), [200, 3]);
+  assert.deepEqual(await run(undefined, async () => assert.fail("rooms are off")), [200, undefined]);
+  assert.deepEqual(await run("true", async () => { throw new Error("offline"); }), [503, "unavailable"]);
+  assert.equal(processed, 3);
+});
+
 test("foreign Origin, missing configured origin and oversized mutation never construct auth clients", async () => {
   let created = 0;
   const factory = async () => { created++; throw new Error("must not run"); };

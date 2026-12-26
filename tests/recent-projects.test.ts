@@ -37,3 +37,9 @@ test("account replacement during a late repository open or list discards metadat
     assert.equal(lists, stage === "open" ? 0 : 1);
   }
 });
+
+test("a cancelled round without photos, or a room's draft design, isn't offered as something to pick up", async () => {
+  const row = (id: string, name: string, photos?: number, day = 21) => ({ id, name, photos, revision: 0, readOnly: photos === undefined, updatedAt: `2026-09-${day}T00:00:00.000Z` });
+  const result = await loadRecentProjects(null, () => {}, async () => ({ close() {}, list: async () => [row("a-empty", "Room photos", 0), row("b-round", "Room photos", 5), row("c-mine", "Beach day", 0), row("d-unknown", "Room photos"), row("room-draft-0f", "Room draft", 0, 22)] }));
+  assert.deepEqual(result.map(item => item.id), ["b-round", "c-mine", "d-unknown"]);
+});

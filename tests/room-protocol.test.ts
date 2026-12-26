@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeChunk, encodeChunk, encodeEnvelope, parseEnvelope, PeerEnvelopeGuard, TRANSFER_CHUNK_BYTES, validateTransferManifest } from "../lib/rtc/protocol";
-import { validateRoomCapture, validateRoomState, createRoomApi } from "../lib/rtc/signaling-v2";
+import { validateRoomCapture, validateRoomState, createRoomApi, RoomApiError } from "../lib/rtc/signaling-v2";
 import { CAPTURE_ID, EPOCH, MEMBER_A, MEMBER_B, ROOM_ID, SESSION_ID, captureFixture } from "./helpers/room-fixture";
 import { createProject } from "../lib/projects/model";
 const identity = { roomId: ROOM_ID, sessionId: SESSION_ID, memberId: MEMBER_A, connectionEpoch: EPOCH, rosterRevision: 1 };
@@ -51,4 +51,11 @@ test("signalling uses same-origin HttpOnly credentials and refuses oversized res
   await assert.rejects(api.state(), /access_denied/); assert.equal(options?.credentials, "same-origin"); assert.equal(options?.cache, "no-store"); assert(!JSON.stringify(options?.headers).includes("Bearer"));
   const large = createRoomApi(ROOM_ID, { fetch: async () => new Response("x".repeat(640 * 1024 + 1)) });
   await assert.rejects(large.state(), /invalid_response/);
+});
+test("a request with no answer has one error code, whatever the browser calls it", async () => {
+  const cut = () => new Response(new ReadableStream({ start(stream) { stream.error(new DOMException("BodyStreamBuffer was aborted", "AbortError")); } }));
+  for (const answer of [async () => { throw new TypeError("Failed to fetch"); }, async () => { throw new DOMException("signal timed out", "TimeoutError"); }, async () => cut()])
+    await assert.rejects(createRoomApi(ROOM_ID, { fetch: answer }).state(), error => error instanceof RoomApiError && error.code === "room_unreachable");
+  const stopped = AbortSignal.abort();
+  await assert.rejects(createRoomApi(ROOM_ID, { signal: stopped, fetch: async () => { throw stopped.reason; } }).state(), { name: "AbortError" });
 });

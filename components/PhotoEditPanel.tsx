@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, FlipHorizontal, RotateCw } from "lucide-react";
 import { FILTERS } from "@/lib/filters";
-import { LAYOUTS, cellShotIndex, getLayout, layoutCellCount, layoutCells, type Role } from "@/lib/layouts";
-import { defaultCellEdit, type PhotoCellEdit } from "@/lib/projects/transforms";
+import { LAYOUTS, cellShotIndex, getLayout, layoutCells, type Role } from "@/lib/layouts";
+import { cropsForLayout, defaultCellEdit, type PhotoCellEdit } from "@/lib/projects/transforms";
 import type { PhotoProject, ProjectEditorSettings, ProjectSourceOrder } from "@/lib/projects/model";
 import { Dropdown } from "@/components/Dropdown";
 import { LayoutPicker } from "@/components/LayoutPicker";
@@ -43,7 +43,7 @@ export function PhotoEditPanel({ project, editor, change, reorder }: Props) {
       <div className="flex flex-col gap-1.5 text-sm"><span className="font-bold">Layout</span>
         <LayoutPicker label="Layout" layouts={LAYOUTS.filter(item => item.mode === project.mode)} value={editor.layoutId} onChange={value => {
           const next = getLayout(value);
-          change({ layoutId: next.id, cellEdits: Object.fromEntries(Object.entries(editor.cellEdits).filter(([key]) => Number(key.split(":")[0]) < layoutCellCount(next))) });
+          change({ layoutId: next.id, cellEdits: cropsForLayout(editor.cellEdits, editor.layoutId, next.id) });
         }} />
       </div>
       {project.participants.map(person => <div key={person.id}>

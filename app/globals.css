@@ -27,9 +27,9 @@
   --border: #e5dadf;
   --ring: #e11d48;
   --destructive: #dc2626;
-  --success: #0f9d6e;
-  --warning: #c2680a;
-  --info: #0284c7;
+  --success: #0b6e4d;
+  --warning: #934f08;
+  --info: #026599;
   --datestamp: #ff9d45;
 
   --glass-fill: rgb(255 255 255 / 0.4);
@@ -224,7 +224,7 @@ body {
   min-height: calc(100dvh - var(--app-nav-height, 0px) - var(--app-bottom-nav-height, 0px));
 }
 
-/* A phone on its side: both panes run to the bottom edge, and the right one scrolls clear of the floating Menu button. */
+/* A phone on its side: both panes run to the bottom edge, and the right one scrolls clear of the floating Menu button. A room's camera fits the screen. */
 @media (max-height: 540px) and (orientation: landscape) {
   .booth-stage, .strip-editor {
     flex-direction: row;
@@ -249,6 +249,10 @@ body {
     container-type: size;
   }
   .booth-viewfinder-fit .booth-viewfinder { width: min(100cqw, calc(100cqh * var(--cell-ar))); }
+  .room-camera {
+    width: min(100%, calc((100dvh - 1.5rem) * 1.5));
+    margin-inline: auto;
+  }
   .booth-side-pane {
     @media (max-width: 767px) { width: clamp(15.5rem, 100% - 22.5rem, 17.5rem); }
     overflow-y: auto;
@@ -538,6 +542,12 @@ body:has(.booth-mode) .scroll-edge { display: none; }
 }
 
 /* Segmented control: children toggle aria-pressed/aria-checked/aria-selected. */
+/* iPhones zoom in on a field with text under 16px and stay there. Only iOS knows this property. */
+@supports (-webkit-touch-callout: none) {
+  @layer base { input, select, textarea { font-size: 16px; } }
+  :is(input, select, textarea):is(.text-sm, .text-xs) { font-size: 16px; }
+}
+
 @utility segmented {
   display: inline-flex;
   gap: 0.125rem;

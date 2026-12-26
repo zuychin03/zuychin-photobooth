@@ -21,7 +21,7 @@ function tx<T>(db: IDBDatabase, stores: string[], mode: IDBTransactionMode, work
     try { work(transaction, value => { result = value; }); } catch (error) { transaction.abort(); reject(error); }
   });
 }
-const expired = (record: { expiresAt?: unknown; pending?: unknown }, now: number) => typeof record.expiresAt === "number" && Number.isFinite(record.expiresAt) && record.expiresAt <= now && !record.pending;
+export const expiredRecord = (record: { expiresAt?: unknown; pending?: unknown }, now: number) => typeof record.expiresAt === "number" && Number.isFinite(record.expiresAt) && record.expiresAt <= now && !record.pending;
 export async function inspectRoomMetadata(scope: ProjectScope, options: RoomCleanupOptions = {}): Promise<RoomMetadataSummary[]> {
   const prefix = `${roomScopeKey(scope)}/`, db = await open(options.workspaceDatabaseName ?? "photobooth-room-workspaces-v2", ["checkpoints"], options.indexedDB ?? indexedDB), now = (options.now ?? Date.now)();
   try { return await tx(db, ["checkpoints"], "readonly", (transaction, done) => {
@@ -33,7 +33,7 @@ export async function inspectRoomMetadata(scope: ProjectScope, options: RoomClea
       if (typeof record.key === "string" && record.key.startsWith(prefix) && typeof record.binding === "string" && record.binding.startsWith(prefix)) {
         const [roomId, sessionId] = record.binding.slice(prefix.length).split("/"), key = `${roomId}/${sessionId}`;
         const row = rows.get(key) ?? { roomId, sessionId, records: 0, expired: 0, pending: 0, unknownExpiry: 0, bytes: 0 };
-        row.records++; row.expired += Number(expired(record, now)); row.pending += Number(Boolean(record.pending)); row.unknownExpiry += Number(!Number.isFinite(record.expiresAt)); row.bytes += new TextEncoder().encode(JSON.stringify(record)).byteLength; rows.set(key, row);
+        row.records++; row.expired += Number(expiredRecord(record, now)); row.pending += Number(Boolean(record.pending)); row.unknownExpiry += Number(!Number.isFinite(record.expiresAt)); row.bytes += new TextEncoder().encode(JSON.stringify(record)).byteLength; rows.set(key, row);
       }
       cursor.continue();
     };
@@ -46,9 +46,17 @@ export async function clearExpiredRoomMetadata(scope: ProjectScope, selected: { 
     const db = await open(options.workspaceDatabaseName ?? "photobooth-room-workspaces-v2", ["checkpoints"], options.indexedDB ?? indexedDB);
     try { return await tx(db, ["checkpoints"], "readwrite", (transaction, done) => {
       let removed = 0; const request = transaction.objectStore("checkpoints").openCursor();
-      request.onsuccess = () => { const cursor = request.result; if (!cursor) { done(removed); return; } const record = cursor.value; if (typeof record.key === "string" && record.key.startsWith(prefix) && typeof record.binding === "string" && record.binding.startsWith(prefix) && expired(record, now)) { cursor.delete(); removed++; } cursor.continue(); };
+      request.onsuccess = () => { const cursor = request.result; if (!cursor) { done(removed); return; } const record = cursor.value; if (typeof record.key === "string" && record.key.startsWith(prefix) && typeof record.binding === "string" && record.binding.startsWith(prefix) && expiredRecord(record, now)) { cursor.delete(); removed++; } cursor.continue(); };
     }); } finally { db.close(); }
   });
+}
+/** Until a room runs out of time, photos can still come in for its rounds, and their design can still change. */
+export async function roomStillUses(scope: ProjectScope, projectId: string, options: RoomCleanupOptions = {}): Promise<boolean> {
+  const prefix = `${roomScopeKey(scope)}/`, now = (options.now ?? Date.now)(), db = await open(options.workspaceDatabaseName ?? "photobooth-room-workspaces-v2", ["checkpoints"], options.indexedDB ?? indexedDB);
+  try { return await tx(db, ["checkpoints"], "readonly", (transaction, done) => {
+    const request = transaction.objectStore("checkpoints").getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+    request.onsuccess = () => done(request.result.some(record => record.kind === "round" && record.projectId === projectId && record.expiresAt > now));
+  }); } finally { db.close(); }
 }
 export async function removeLocalAccountRoomData(ownerId: string, options: RoomCleanupOptions = {}): Promise<RoomCleanupResult> {
   const scope: ProjectScope = { kind: "account", ownerId }, scopeKey = roomScopeKey(scope), prefix = `${scopeKey}/`;

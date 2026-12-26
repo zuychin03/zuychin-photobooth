@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRoomEntryApi, forgetRememberedRoom, isV2RoomCode, rememberedRoomId, rememberRoom, roomDisplayName, roomEntryError, roomEntryRoute, roomV2Url } from "../lib/rtc/entry-v2";
+import { claimRoomTab, createRoomEntryApi, forgetRememberedRoom, isV2RoomCode, rememberedRoomId, rememberRoom, resumableRoomId, roomDisplayName, roomEntryError, roomEntryRoute, roomScope, roomV2Url } from "../lib/rtc/entry-v2";
+import { roomCodeInput } from "../lib/room-code";
 import { RoomApiError } from "../lib/rtc/signaling-v2";
 import { EPOCH, MEMBER_A, ROOM_ID, SESSION_ID } from "./helpers/room-fixture";
 import type { RoomState } from "../lib/server/room-contract";
@@ -89,4 +90,30 @@ test("public room hints are scoped, bounded, replaceable and never contain membe
   const blocked = { getItem: () => { throw new Error("Storage blocked"); }, setItem: () => { throw new Error("Storage blocked"); } };
   assert.equal(rememberedRoomId("device", "ALC234", blocked), null);
   assert.doesNotThrow(() => rememberRoom("device", state(), blocked));
+});
+test("the code box takes a pasted invite link, as well as a code typed with spaces or small letters", () => {
+  for (const pasted of ["https://photos.example/room/ALC234?v=2", `https://photos.example/room/alc234?v=2&id=${ROOM_ID}`, "Join me! https://photos.example/room/ALC234?v=2 (bring a hat)", " alc 234 ", "ALC-234", "alc234"]) assert.equal(roomCodeInput(pasted), "ALC234", pasted);
+  assert.equal(roomCodeInput("al"), "AL"); assert.equal(roomCodeInput("ALC2345"), "ALC234"); assert.equal(roomCodeInput("https://photos.example/room/new?v=2"), "HTTPSP");
+});
+
+test("signing in doesn't take somebody out of a room they opened before, or start its design again", () => {
+  const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  const account = { kind: "account", ownerId: MEMBER_A }, signedIn = `account:${MEMBER_A}`; assert.deepEqual(roomScope(null, state(), storage), { kind: "device" }); assert.deepEqual(roomScope(MEMBER_A, state(), storage), account); assert.equal(resumableRoomId(signedIn, "ALC234", storage), null);
+  rememberRoom("device", state(), storage); assert.deepEqual(roomScope(MEMBER_A, state(), storage), { kind: "device" }); assert.equal(resumableRoomId(signedIn, "ALC234", storage), ROOM_ID);
+  assert.deepEqual(roomScope(MEMBER_A, { ...state(), roomId: SESSION_ID }, storage), account); assert.equal(resumableRoomId("device", "BCDEFG", storage), null);
+  // It doesn't work the other way round: what belongs to an account stays with it.
+  values.clear(); rememberRoom(signedIn, state(), storage); assert.deepEqual(roomScope(null, state(), storage), { kind: "device" }); assert.equal(resumableRoomId("device", "ALC234", storage), null); assert.equal(resumableRoomId(signedIn, "ALC234", storage), ROOM_ID);
+});
+
+test("a room that's opened in another tab is taken over from the first one", async () => {
+  const taken: string[] = [], claim = (tab: string, roomId = ROOM_ID) => claimRoomTab(roomId, () => taken.push(tab)), soon = () => new Promise(done => setTimeout(done, 40));
+  const other = claim("other room", SESSION_ID), first = claim("first"); await soon(); assert.deepEqual(taken, []);
+  const second = claim("second"); await soon(); assert.deepEqual(taken, ["first"]);
+  first(); second(); const third = claim("third"); await soon(); assert.deepEqual(taken, ["first"]); third(); other();
+});
+test("a tab that's still saving a photo gives the room up as soon as it's done", async () => {
+  let saving = true, taken = 0; const listeners = new Set<() => void>(), changed = () => { for (const listener of [...listeners]) listener(); }, soon = () => new Promise(done => setTimeout(done, 40));
+  const old = claimRoomTab(ROOM_ID, () => { taken++; }, { busy: () => saving, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; } });
+  const fresh = claimRoomTab(ROOM_ID, () => {}); await soon(); changed(); assert.equal(taken, 0);
+  saving = false; changed(); changed(); assert.equal(taken, 1); assert.equal(listeners.size, 0); old(); fresh();
 });

@@ -2,10 +2,10 @@
 
 ## Together rooms fix (unreleased)
 
-- Live rooms work when the server is far from its database. A request took about 0.8 seconds, and a round wouldn't start on anything over 0.5, so everyone only saw "That didn't work. Try again". The limit is now 1.2 seconds, and a request makes two database calls instead of three.
-- Devices put their network addresses inside the first connection message. One device could send 20 messages, and the server holds 16.
-- The access check for each photo starts two seconds ahead, and the next photo doesn't wait for the last one to be shared. A slow answer no longer costs the photo. Sharing still asks the server every time.
-- A photo up to a second late still counts (it was a quarter of a second), and the countdown redraws the page once a second instead of ten times, so slow phones keep up.
+- Live rooms work when the server is far from its database. A request took about 0.8 seconds, and a round wouldn't start on anything over 0.5, so everyone only saw "That didn't work. Try again". The limit is now 2 seconds, and a request makes two database calls instead of three.
+- Devices put their network addresses inside the first connection message. One device could send 20 messages, and the server holds 16. Once a relay address is known, no more are sent, so rooms of four that fill up one by one connect too.
+- The access check for each photo starts two seconds ahead, and the next photo doesn't wait for the last one to be shared. A slow answer no longer costs the photo. Sharing still asks the server, and its answer about one person stands for five seconds.
+- A photo up to a second late still counts (it was a quarter of a second). A later one is skipped and the round goes on with the next, instead of ending on that device. The countdown redraws the page once a second instead of ten times, so slow phones keep up.
 - Missing pieces of a photo are asked for again after ten quiet seconds. Asking every two seconds overloaded slow relays and dropped the room.
 - A device whose own clock is wrong can take photos, and the countdown ends as the photo is taken.
 - A round started straight after the last one waits until the server will take it, instead of failing.
@@ -14,6 +14,43 @@
 - If someone isn't ready in time, everyone is told and the host can try again. The host's page used to stay on "Getting everyone ready".
 - The countdown shows as soon as a round starts, up to five seconds sooner than before.
 - "Your photo saved, but it didn't reach everyone" waits for the round to end. A guest who has just been let in is asked to turn on their camera.
+- Everyone connects, whoever turns on their camera first. If a guest's camera went on shortly before the host's, or three or four people joined, a page could skip the other's connection message and never read it again. Both sides stayed on "Connecting" until somebody reconnected.
+- If a guest misses two or more of the host's design changes, for example because their camera is off, their page switches to the latest design by itself. They used to be stuck on "The host has a newer design" with both buttons greyed out, and no round could start.
+- "Leave with a copy to edit" still works after the room closes. It used to be greyed out on the page of the host who closed it.
+- Connections come back by themselves. After a drop, a sleeping phone, a reload or a lost message, a device starts its connection again. Reconnect works while the internet is off, and pressing it twice no longer breaks the connection it just made.
+- Two people no longer wait for each other for good. A device keeps asking for the others' connection messages, every second for a minute and every five seconds after that.
+- One lost request, a short drop, a reload or a camera that's turned off no longer loses a photo that has been taken. Photos that haven't reached everyone stay on the device and go out once everyone is back, even if its clock is wrong.
+- Big photos on a slow connection no longer cut it off, and a second round can start while photos of the first are still on their way. No round starts so late that its photos couldn't arrive before the room closes.
+- Live video is sent no bigger than the preview shows it: 640 pixels and 1 Mbit/s at most. Browsers worked their way up to sending each person the whole camera picture, which could take a laptop's whole processor and cut the second round short with three or more people. Photos are still taken at full size.
+- Leaving the page, going back or turning the camera off warns you once while photos are still going out or coming in.
+- A photo that somebody's phone missed no longer leaves everyone else waiting for it. After 30 seconds without news, the page says that some photos didn't arrive.
+- The room page no longer crashes when the host picks another Together scene and then goes back.
+- A round no longer stops when somebody drops out. Photos are skipped while they're away, and everyone takes the next one once they're back, also after a reload or turning the camera off and on. The countdown stays on screen, and the page says who isn't connected. A locked phone or a lost internet connection is only noticed after 10 to 14 seconds, so until then the others are still photographed. A page that slept through a round says it got interrupted instead of waiting for it.
+- Slow storage no longer costs a photo. The next photo used to wait until the last one was saved, which can take seconds while other people's photos are coming in, so rounds with three or four people could end one photo short.
+- A camera that stands still for a moment costs one photo, not the rest of the round.
+- After the last photo, the page says that the photos are being sent. It went on asking people to get into position.
+- If somebody reconnects while a round is being set up, the host is told to start it again. It used to say that the round was cancelled.
+- If something else changes in the room just as Start is pressed, it's tried once more instead of saying that the room can't take any more rounds.
+- Messages go away once they are no longer true, and the status names everyone it waits for. If a round doesn't start, it says who wasn't ready. Letting somebody in no longer tells the others that the host is gone.
+- "You're no longer in this room" only shows when that's so. A room that has ended or run out of time says so, also after a reload, and somebody who wasn't let in can ask again.
+- The host can see who isn't connected, and remove them so the others can go on. Letting somebody in, declining or removing them no longer cuts a round short.
+- A request to join stays in view at every size, is read out by screen readers, and its buttons say who it's from.
+- The countdown shows before every photo, not only the first. In a story round, the pose and who directs it are on the camera.
+- After the group changes, your last round stays on the page with its own copy button.
+- Changing the design while somebody is away, closing the page in the middle of a change, or a device clock that goes back no longer leaves the round one design behind or locks the design.
+- Changing the layout moves each crop with its photo, in rooms and in the editor, and changing back brings it back. A crop could end up on another photo, or show one twice. A layout with fewer photos still drops the crops of the photos it leaves out.
+- "Keep this round as it is and go again" works when a photo comes in at that moment, and no longer locks the page.
+- Signing in during a room keeps the design. A room postcard works after a cancelled round.
+- Continue on a round in My projects opens a copy while the room can still change it. Empty room projects are hidden.
+- One tab holds a room. A second tab takes it over, and the first one says so.
+- Hosts who open their own invite go back to their room instead of asking to join it. A pasted link works as a code.
+- A room's caption takes 30 characters, like the editor's, and a full strip says so at 32 stickers.
+- On phones, a message about a press that failed is scrolled into view, and so is the question when you end the room. On a phone held sideways, the whole camera and its countdown fit the screen.
+- Strips made in Safari have their filter, everywhere in the app. Safari has no canvas filters, so they came out without one.
+- A photo that can't be saved, for example because the device is full, no longer locks the page once it's downloaded. Private tabs in Safari before 18.4 can't save photos at all, and the page says so before anybody joins.
+- Rooms work on iPhones without `AbortSignal.any`, the camera picture keeps running there, the screen stays on, and fields no longer make the page zoom in.
+- Small success, warning and info labels in light mode have at least 4.5:1 contrast.
+- Finished rooms, with the names in them, are deleted by the 15-minute maintenance job. They used to stay until somebody started another room.
 - Everyone in a room needs this version, so refresh any page that was already open.
 
 ## Visual polish (unreleased)

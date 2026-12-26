@@ -5,6 +5,12 @@ import { UUID_PATTERN } from "./protocol";
 export class RoomApiError extends Error {
   constructor(readonly code: string, readonly status: number, readonly retryAfterMs = 0) { super(code); }
 }
+// There was no proper answer, so the same request can work a moment later.
+export const lostRequest = (error: unknown): error is RoomApiError => error instanceof RoomApiError && (error.status === 0 || error.status === 429 || error.status >= 500);
+export const refusedRequest = (error: unknown) => error instanceof RoomApiError && error.status === 403;
+// Who is in the room. Declining a request raises the roster revision without changing this.
+export const roomGroup = (room: Pick<RoomState, "members">) => room.members.filter(member => member.status === "admitted").map(member => `${member.id}:${member.role}`).sort().join(",");
+export const sameGroup = (room: Pick<RoomState, "members">, memberIds: readonly string[]) => { const here = room.members.filter(member => member.status === "admitted"); return here.length === memberIds.length && here.every(member => memberIds.includes(member.id)); };
 const validId = (value: unknown) => typeof value === "string" && UUID_PATTERN.test(value);
 const finiteInt = (value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
 const object = (value: unknown): Record<string, unknown> => {
@@ -53,13 +59,15 @@ export interface RoomApi {
 export function createRoomApi(roomId: string, options: { fetch?: typeof fetch; signal?: AbortSignal } = {}): RoomApi {
   if (!UUID_PATTERN.test(roomId)) throw new RoomApiError("invalid_request", 400);
   const request = options.fetch ?? fetch;
+  // Each browser words a dropped or timed-out request its own way, and the room page has to recognise it.
+  const noAnswer = (error: unknown): never => { throw options.signal?.aborted ? error : new RoomApiError("room_unreachable", 0); };
   const call = async <T,>(action: RoomAction, body: unknown): Promise<T> => {
     const timeout = AbortSignal.timeout(10000), signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
-    const response = await request(`/api/rooms/${roomId}/${action}`, { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
+    const response = await request(`/api/rooms/${roomId}/${action}`, { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal }).catch(noAnswer);
     if (!response.body) throw new RoomApiError("invalid_response", 503);
     const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
     try {
-      while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 640 * 1024) { await reader.cancel(); throw new RoomApiError("invalid_response", 503); } chunks.push(value); }
+      while (true) { const { done, value } = await reader.read().catch(noAnswer); if (done) break; size += value.length; if (size > 640 * 1024) { await reader.cancel(); throw new RoomApiError("invalid_response", 503); } chunks.push(value); }
     } finally { reader.releaseLock(); }
     const bytes = new Uint8Array(size); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }

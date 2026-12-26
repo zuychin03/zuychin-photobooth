@@ -1,4 +1,5 @@
 import { FILTERS } from "../filters";
+import { LAYOUTS, layoutCells, type Role } from "../layouts";
 import { RESOURCE_LIMITS } from "./resource-bounds";
 
 export interface PhotoCellEdit {
@@ -13,6 +14,23 @@ export interface PhotoCellEdit {
 
 export function defaultCellEdit(sourceIndex: number): PhotoCellEdit {
   return { sourceIndex, zoom: 1, offsetX: 0, offsetY: 0, rotation: 0, mirror: false, filterId: null };
+}
+
+/** A crop goes with its photo to the slots that show it in another layout, or waits in another person's slot for the same shot. A photo somebody put in a slot by hand stays in that slot. */
+export function cropsForLayout(crops: Readonly<Record<string, Readonly<PhotoCellEdit>>>, from: string, to: string): Record<string, Readonly<PhotoCellEdit>> {
+  const before = LAYOUTS.find(layout => layout.id === from), after = LAYOUTS.find(layout => layout.id === to);
+  if (!before || !after || before === after) return { ...crops };
+  const old = layoutCells(before), cells = layoutCells(after), moved: Record<string, Readonly<PhotoCellEdit>> = {}, chosen: Record<string, Readonly<PhotoCellEdit>> = {};
+  // Sorted, so everyone in a room gets the same answer.
+  for (const [key, crop] of Object.entries(crops).sort(([a], [b]) => a < b ? -1 : 1)) {
+    const role = key.split(":")[1] as Role, cell = old[Number(key.split(":")[0])];
+    if (cell?.shot === crop.sourceIndex) {
+      const taken = cells.filter(next => next.shot === cell.shot), shown = taken.filter(next => next.owners.includes(role));
+      for (const next of shown.length ? shown : taken) moved[`${next.index}:${role}`] ??= crop;
+    }
+    else if (Number(key.split(":")[0]) < cells.length) chosen[key] = crop;
+  }
+  return { ...moved, ...chosen };
 }
 
 export function validateCellEdit(value: unknown): PhotoCellEdit {

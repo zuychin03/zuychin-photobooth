@@ -9,7 +9,7 @@ import {
   type Rect,
 } from "./layouts";
 import { SPROCKET_MARGIN, formatStripDate, resolveStrip, type StripOptions } from "./strip-style";
-import { getFilter, supportsCanvasFilter } from "./filters";
+import { filterPixels, getFilter, supportsCanvasFilter } from "./filters";
 import { STICKER_PACKS, StickerStyle, monochromeGlyph } from "./decor";
 import { getStickerImage } from "./sticker-assets";
 import { getScene } from "./scenes";
@@ -180,6 +180,25 @@ function drawScene(ctx: CanvasRenderingContext2D, input: ComposeInput, x: number
   else scene?.draw(ctx, x, y, width, height);
 }
 
+function drawFiltered(ctx: CanvasRenderingContext2D, css: string, canFilter: boolean, x: number, y: number, width: number, height: number, draw: (target: CanvasRenderingContext2D) => void) {
+  if (canFilter || css === "none") {
+    ctx.save();
+    try { if (canFilter) ctx.filter = css; draw(ctx); } finally { ctx.restore(); }
+    return;
+  }
+  // In the strip's own pixels, or a bigger export would stretch the photo.
+  const { a: scale } = ctx.getTransform(), left = Math.floor(x * scale), top = Math.floor(y * scale), canvas = document.createElement("canvas");
+  canvas.width = Math.ceil((x + width) * scale) - left; canvas.height = Math.ceil((y + height) * scale) - top;
+  try {
+    const layer = canvas.getContext("2d", { willReadFrequently: true });
+    if (!layer) { draw(ctx); return; }
+    layer.translate(-left, -top); layer.scale(scale, scale); draw(layer);
+    const image = layer.getImageData(0, 0, canvas.width, canvas.height);
+    filterPixels(image.data, css); layer.putImageData(image, 0, 0);
+    ctx.drawImage(canvas, left / scale, top / scale, canvas.width / scale, canvas.height / scale);
+  } finally { canvas.width = canvas.height = 0; }
+}
+
 function drawTemplate(ctx: CanvasRenderingContext2D, input: ComposeInput, width: number, height: number, canFilter: boolean, finish: StripOptions["finish"], ink: string) {
   for (const slot of input.template!.slots) {
     const x = slot.x * width, y = slot.y * height, w = slot.width * width, h = slot.height * height;
@@ -187,22 +206,20 @@ function drawTemplate(ctx: CanvasRenderingContext2D, input: ComposeInput, width:
     ctx.fillStyle = "#d6d3d1"; ctx.fillRect(x, y, w, h);
     const sources = [slot, ...(slot.companions ?? [])].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role));
     const ready = input.together && sources.every(source => input.shots[source.role]?.[source.sourceIndex] && input.cutouts?.[source.role]?.[source.sourceIndex]);
-    if (ready) {
-      if (canFilter) ctx.filter = getFilter(input.style.filterId).css;
-      drawScene(ctx, input, x, y, w, h);
+    if (ready) drawFiltered(ctx, getFilter(input.style.filterId).css, canFilter, x, y, w, h, target => {
+      drawScene(target, input, x, y, w, h);
       sources.forEach((source, index) => {
         const cut = input.cutouts![source.role]![source.sourceIndex]!;
         const place = input.together!.places[source.role] ?? DEFAULT_PLACEMENT;
         const ph = h * (sources.length > 2 ? 0.8 : 0.92) * place.scale, pw = cut.width / cut.height * ph;
         const cx = x + w * ((index + 1) / (sources.length + 1) + place.dx), bottom = y + h + h * place.dy;
-        ctx.drawImage(cut, cx - pw / 2, bottom - ph, pw, ph);
+        target.drawImage(cut, cx - pw / 2, bottom - ph, pw, ph);
       });
-    } else {
+    }); else {
       const fallback = slot.splitFallback ? sources : [slot];
       fallback.forEach((source, index) => {
         const photo = input.shots[source.role]?.[source.sourceIndex], left = x + index * w / fallback.length, cellWidth = w / fallback.length;
-        if (canFilter) ctx.filter = getFilter(source.filterId ?? input.style.filterId).css;
-        if (photo) drawEditedPhoto(ctx, photo, left, y, cellWidth, h, { ...source.crop, sourceIndex: source.sourceIndex, filterId: source.filterId ?? null }, source.sliceX ? [...source.sliceX] : [0, 1]);
+        if (photo) drawFiltered(ctx, getFilter(source.filterId ?? input.style.filterId).css, canFilter, left, y, cellWidth, h, target => drawEditedPhoto(target, photo, left, y, cellWidth, h, { ...source.crop, sourceIndex: source.sourceIndex, filterId: source.filterId ?? null }, source.sliceX ? [...source.sliceX] : [0, 1]));
         else {
           ctx.fillStyle = "#57534e"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
           ctx.font = `500 ${Math.max(12, Math.min(20, cellWidth / 8))}px sans-serif`;
@@ -360,12 +377,10 @@ export function composeStrip(
     const editedShot = (role: Role) => shots[role]?.[cellEdits?.[`${i}:${role}`]?.sourceIndex ?? shotIdx] ?? null;
     const drawPhoto = (role: Role, shot: HTMLCanvasElement, left: number, cellWidth: number, slice: [number, number] = [0, 1]) => {
       const edit = cellEdits?.[`${i}:${role}`];
-      ctx.save();
-      try {
-        if (canFilter) ctx.filter = getFilter(edit?.filterId ?? style.filterId).css;
-        if (edit) drawEditedPhoto(ctx, shot, left, y, cellWidth, cellH, edit, slice);
-        else drawCover(ctx, shot, left, y, cellWidth, cellH, slice);
-      } finally { ctx.restore(); }
+      drawFiltered(ctx, getFilter(edit?.filterId ?? style.filterId).css, canFilter, left, y, cellWidth, cellH, target => {
+        if (edit) drawEditedPhoto(target, shot, left, y, cellWidth, cellH, edit, slice);
+        else drawCover(target, shot, left, y, cellWidth, cellH, slice);
+      });
     };
 
     // members with a cutout for this shot, in role order, share the cell
@@ -380,10 +395,10 @@ export function composeStrip(
     finishedPhoto(ctx, x, y, cellW, cellH, options.finish, effectiveInk, Math.min(KEYLINE_OFFSET, geometry!.gap / 4), () => {
     ctx.fillStyle = "#d6d3d1";
     ctx.fillRect(x, y, cellW, cellH);
-    if (canFilter && filter.css !== "none") ctx.filter = filter.css;
 
     if (togetherCell) {
-      drawScene(ctx, input, x, y, cellW, cellH);
+      drawFiltered(ctx, filter.css, canFilter, x, y, cellW, cellH, target => {
+      drawScene(target, input, x, y, cellW, cellH);
       presentCuts.forEach(({ role, cut }, idx) => {
         const place = together.places[role] ?? DEFAULT_PLACEMENT;
         const anchorX = (idx + 1) / (presentCuts.length + 1);
@@ -391,7 +406,8 @@ export function composeStrip(
         const pw = (cut!.width / cut!.height) * ph;
         const cx = x + cellW * (anchorX + place.dx);
         const bottom = y + cellH + cellH * place.dy;
-        ctx.drawImage(cut!, cx - pw / 2, bottom - ph, pw, ph);
+        target.drawImage(cut!, cx - pw / 2, bottom - ph, pw, ph);
+      });
       });
       cellFilled = true;
     } else {

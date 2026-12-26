@@ -1,6 +1,6 @@
 import { LAYOUTS, ROLES, layoutRoles, type Role, type ShotCount } from "../layouts";
 import { createProject, editorNeedsV5, projectSchemaFor, validatePhotoProject, type PhotoProject, type ProjectEditorSettings } from "../projects/model";
-import { validateCellEdit, type PhotoCellEdit } from "../projects/transforms";
+import { cropsForLayout, validateCellEdit, type PhotoCellEdit } from "../projects/transforms";
 import { RESOURCE_LIMITS } from "../projects/resource-bounds";
 import { validateTemplateDesign, type TemplateDesign, type TemplatePhotoSource } from "../templates/model";
 import type { StickerInstance, TogetherPlacement } from "../compose";
@@ -200,7 +200,7 @@ function assertOwnedChanges(before: CollaborativeRecipe, after: CollaborativeRec
   const role = context.members.find(member => member.id === authorId)?.role;
   if (!role) fail("ownership_denied");
   for (const other of ROLES.filter(item => item !== role)) {
-    const ownCells = (editor: ProjectEditorSettings) => Object.fromEntries(Object.entries(editor.cellEdits).filter(([key]) => key.endsWith(`:${other}`)));
+    const ownCells = (editor: ProjectEditorSettings) => Object.fromEntries(Object.entries(cropsForLayout(editor.cellEdits, editor.layoutId, after.editor.layoutId)).filter(([key]) => key.endsWith(`:${other}`)));
     if (canonical(ownCells(before.editor)) !== canonical(ownCells(after.editor)) || canonical(before.editor.places[other] ?? null) !== canonical(after.editor.places[other] ?? null)
       || canonical(templateSources(before.editor.template, other)) !== canonical(templateSources(after.editor.template, other))
       || canonical(before.editor.template?.places?.[other] ?? null) !== canonical(after.editor.template?.places?.[other] ?? null)) fail("ownership_denied");
@@ -224,7 +224,8 @@ function edited(before: CollaborativeRecipe, edit: RecipeEdit, authorId: string,
   if (!role || before.owners[role] !== authorId) fail("ownership_denied");
   if (edit.kind === "shared") {
     if (context.hostId !== authorId) fail("ownership_denied");
-    editor = { ...editor, ...edit.patch };
+    const layoutId = editor.layoutId; editor = { ...editor, ...edit.patch };
+    editor = { ...editor, cellEdits: cropsForLayout(editor.cellEdits, layoutId, editor.layoutId) };
   } else {
     if (edit.role !== role) fail("ownership_denied");
     if (edit.kind === "cell") {

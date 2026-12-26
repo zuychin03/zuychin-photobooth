@@ -78,7 +78,12 @@ export function RoomRoundPreview({ project, fixtureDatabaseName, suspendLive, re
       } catch { if (!controller.signal.aborted) { setSegmentError(true); setCutoutRequest(null); } }
       finally { resumeLive(); if (!controller.signal.aborted) setSegmentingKey(null); }
     })();
-    return () => { controller.abort(); if (owned) for (const image of owned.values()) image.width = image.height = 0; };
+    return () => {
+      controller.abort(); if (!owned) return;
+      // The same scene can be picked again, and an emptied picture can't be drawn.
+      for (const image of owned.values()) image.width = image.height = 0;
+      owned.clear(); setCutouts(null);
+    };
     // A placement or caption change reuses masks from the same immutable originals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cutoutRequest, cutoutKey, decoded, key, suspendLive, resumeLive]);

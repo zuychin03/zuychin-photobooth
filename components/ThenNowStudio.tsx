@@ -9,7 +9,7 @@ import { MotionExportPanel } from "./MotionExportPanel";
 import { settingRow, switchTrack } from "./CaptureFeedbackSettings";
 import { useBoothSession } from "@/lib/session";
 import type { PhotoProject } from "@/lib/projects/model";
-import { openProjectRepository, type ProjectListItem } from "@/lib/projects/storage";
+import { isEmptyRound, openProjectRepository, type ProjectListItem } from "@/lib/projects/storage";
 import { getLayout, shotAspect } from "@/lib/layouts";
 import { downloadProjectBlob, projectDownloadName } from "@/lib/projects/download";
 import { createExportCanvas, encodeExportCanvas, ExportJob, releaseExportCanvas } from "@/lib/exports/still";
@@ -104,7 +104,7 @@ export default function ThenNowStudio({ project, disabled = false, onBusyChange 
   const listSources = () => void run(async signal => {
     const repo = await openProjectRepository(project.scope);
     try {
-      const items = (await repo.list()).filter(item => !item.readOnly && item.id !== project.id);
+      const items = (await repo.list()).filter(item => !item.readOnly && !isEmptyRound(item) && item.id !== project.id);
       if (mounted.current && !signal.aborted) { setSavedProjects(items); setSavedProjectKey(items[0]?.id ?? ""); setSources(null); }
     } finally { repo.close(); }
   });

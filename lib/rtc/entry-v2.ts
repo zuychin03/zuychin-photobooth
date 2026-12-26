@@ -1,6 +1,7 @@
 import { RoomApiError, validateRoomState } from "./signaling-v2";
 import { UUID_PATTERN } from "./protocol";
 import type { RoomState } from "../server/room-contract";
+import type { ProjectScope } from "../projects/model";
 
 export type V2RoomTarget = { kind: "create" } | { kind: "join"; code: string } | { kind: "resume"; code: string; roomId: string } | { kind: "invalid" };
 export const isV2RoomCode = (code: string): boolean => /^[A-Z2-9]{6}$/.test(code);
@@ -19,6 +20,23 @@ function roomMappings(scope: string, storage: MappingStorage): RememberedRoom[] 
 }
 export function rememberedRoomId(scope: string, code: string, storage?: MappingStorage): string | null {
   try { return roomMappings(scope, storage ?? globalThis.localStorage).find(item => item.code === code)?.roomId ?? null; } catch { return null; }
+}
+/** Signing in doesn't take this browser out of a room that it opened before. */
+export function resumableRoomId(scope: string, code: string, storage?: MappingStorage): string | null {
+  return rememberedRoomId(scope, code, storage) ?? (scope === "device" ? null : rememberedRoomId("device", code, storage));
+}
+/** Where a room keeps its photos and design. One that was opened before signing in stays on the device, or everyone's design would start again. */
+export function roomScope(ownerId: string | null, room: Pick<RoomState, "code" | "roomId">, storage?: MappingStorage): ProjectScope {
+  return ownerId && rememberedRoomId("device", room.code, storage) !== room.roomId ? { kind: "account", ownerId } : { kind: "device" };
+}
+/** Only one tab of a browser can be in a room, or both would keep taking each other's connections. The newest one gets it, once the other isn't busy. */
+export function claimRoomTab(roomId: string, onTaken: () => void, tab?: { busy(): boolean; subscribe(listener: () => void): () => void }): () => void {
+  if (typeof BroadcastChannel === "undefined") return () => {};
+  const channel = new BroadcastChannel(`pb-room-${roomId}`); let unsubscribe = () => {};
+  const giveWay = () => { if (tab?.busy()) return; unsubscribe(); onTaken(); };
+  channel.onmessage = () => { unsubscribe(); if (tab) unsubscribe = tab.subscribe(giveWay); giveWay(); };
+  channel.postMessage("open");
+  return () => { unsubscribe(); channel.close(); };
 }
 export function rememberRoom(scope: string, room: Pick<RoomState, "code" | "roomId">, storage?: MappingStorage): void {
   try {
@@ -98,12 +116,28 @@ export function createRoomEntryApi(options: { fetch?: typeof fetch; signal?: Abo
     },
   };
 }
+/** Safari before 18.4 refuses to store photos in a private tab. Nothing is left behind, because the check undoes itself. */
+export function keepsPhotos(factory?: IDBFactory): Promise<boolean> {
+  return new Promise(resolve => {
+    let refused = false; const done = () => resolve(!refused);
+    setTimeout(done, 2000);
+    try {
+      const request = (factory ?? globalThis.indexedDB).open("photobooth-check", 1);
+      request.onupgradeneeded = () => {
+        try { request.result.createObjectStore("photos").put(new Blob(["check"]), 1); } catch { refused = true; }
+        request.transaction!.abort();
+      };
+      request.onerror = event => { event.preventDefault(); done(); };
+    } catch { done(); }
+  });
+}
+
 export function roomEntryError(error: unknown, resuming = false): string {
   if (error instanceof RoomApiError) {
     if (error.code === "invalid_name") return "Enter a name between 1 and 40 characters, all on one line.";
     if (error.code === "rate_limited") return "Too many room requests. Wait a minute, then try again.";
     if (error.code === "room_full") return "This room is full. Ask the host to make space, or start another room.";
-    if (error.code === "access_denied") return resuming ? "You're no longer in that room on this browser. You can ask to join again." : "Couldn't join that room. Double-check the code with your host, since the room might have closed.";
+    if (error.code === "access_denied") return resuming ? "That room has ended, or you're no longer in it on this browser. If it's still open, you can ask to join again." : "Couldn't join that room. Check the code with your host. The room might be locked or closed.";
     if (["state_conflict", "not_ready"].includes(error.code)) return "This room isn't letting new people in right now. Check with the host, then try again.";
     if (error.code === "unavailable") return "Live rooms aren't available right now. You can still use the solo booth or your projects.";
   }

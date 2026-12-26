@@ -3,7 +3,7 @@ import { TRANSFER_CHUNK_BYTES, validateTransferManifest, type TransferManifest }
 import { registerRoomScopeCloser, roomScopeEpoch, roomScopeKey } from "./scope-lifecycle";
 
 export const TRANSFER_DATABASE = "photobooth-room-transfers-v2";
-const MAX_BYTES = 64 * 1024 * 1024, MAX_TRANSFERS = 24, MAX_MARKERS = 1024;
+const MAX_BYTES = 64 * 1024 * 1024, MAX_TRANSFERS = 256, MAX_MARKERS = 1024;
 interface ChunkRecord { blob: Blob; hash: string }
 export interface JournalTransfer {
   manifest: TransferManifest; direction: "send" | "receive"; chunks: (ChunkRecord | null)[];

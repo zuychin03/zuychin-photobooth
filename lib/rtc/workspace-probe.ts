@@ -48,7 +48,7 @@ export async function runRoomWorkspaceProbe(): Promise<{ checks: string[] }> {
     const account = await openRoomWorkspaceStore({ ...binding, scope: { kind: "account", ownerId: "room-probe-account" } }, options); stores.push(account);
     assert(await account.loadRound(capture.captureId) === null, "Device round leaked into account scope"); checks.push("exact device/account workspace isolation");
     const nextRecipe = { ...recipe.recipe, editor: { ...recipe.recipe.editor, caption: "Probe finishing" } }, next = { ...recipe, recipe: nextRecipe, recipeHash: await hashRecipe(nextRecipe), revision: 1, proposalId: crypto.randomUUID() };
-    await reopened.saveRecipe(next); const finished = await reopened.updateRoundRecipe(capture.captureId, next);
+    await reopened.saveRecipe(next); const finished = (await reopened.updateRoundRecipe(capture.captureId, next))!;
     assert(finished.initialRecipeHash === recipe.recipeHash && finished.recipe.recipeHash === next.recipeHash && finished.project.media.length === 1, "Finishing changed capture identity or source inventory"); checks.push("finishing persists independently of original capture hash");
     const changedRoster = { ...state, rosterRevision: 2, members: state.members.slice(0, 1) }, nextDraft = await reopened.loadDraft(changedRoster);
     assert(nextDraft.project.id !== draft.project.id && (await reopened.loadRound(capture.captureId))?.participants.length === 2, "Roster update replaced a frozen round"); checks.push("new roster retains previous draft and frozen round");

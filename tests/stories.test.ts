@@ -56,6 +56,9 @@ test("every guided room photo gets its own countdown without a fifth prompt", ()
   assert.deepEqual(storyCaptureProgress(20_000, 15_000, 65_000), { step: 3, countdown: 0 });
   assert.deepEqual(storyCaptureProgress(20_000, 15_000, 80_000), { step: 3, countdown: 0 });
   assert.throws(() => storyCaptureProgress(20_000, 0, 0));
+  assert.deepEqual(storyCaptureProgress(20_000, 2500, 21_000, 2), { step: 1, countdown: 2 });
+  assert.deepEqual(storyCaptureProgress(20_000, 2500, 30_000, 2), { step: 1, countdown: 0 });
+  assert.deepEqual(storyCaptureProgress(20_000, 2500, 20_000, 1), { step: 0, countdown: 0 });
 });
 test("story and capture configuration advance one durable revision and reject incompatible shots", () => {
   const previous = createProject({ editor: { layoutId: "strip3" } });

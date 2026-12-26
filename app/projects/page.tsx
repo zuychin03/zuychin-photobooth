@@ -13,7 +13,8 @@ import { downloadProjectBlob, projectDownloadName } from "@/lib/projects/downloa
 import { discardProjectEditorRecovery } from "@/lib/projects/editor-queue";
 import { projectImageToCanvas } from "@/lib/projects/images";
 import type { ProjectScope } from "@/lib/projects/model";
-import { openProjectRepository, type LoadedProject } from "@/lib/projects/storage";
+import { projectToEdit } from "@/lib/projects/recent";
+import { isEmptyRound, openProjectRepository, type LoadedProject } from "@/lib/projects/storage";
 import { RoomMetadataHousekeeping } from "@/components/RoomMetadataHousekeeping";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
@@ -71,7 +72,7 @@ export default function ProjectsPage() {
         const next: LibraryProject[] = [];
         for (const scope of scopes) {
           const repository = await openProjectRepository(scope);
-          try { next.push(...(await repository.list()).map(row => ({ ...row, scope, key: `${scopeId(scope)}/${row.id}` }))); }
+          try { next.push(...(await repository.list()).filter(row => !isEmptyRound(row)).map(row => ({ ...row, scope, key: `${scopeId(scope)}/${row.id}` }))); }
           finally { repository.close(); }
         }
         if (active) setRows(next.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")));
@@ -168,7 +169,7 @@ export default function ProjectsPage() {
             downloadProjectBlob(bundle, projectDownloadName(loaded.project.name, "pbproject"));
             setNotice("Backup downloaded. Keep the .pbproject file somewhere safe.");
           } else {
-            await session.openProject(item.id, item.scope);
+            await session.openProject(await projectToEdit(item.id, item.scope), item.scope);
             assertVisible(item.scope, epoch);
             router.push(loaded.project.media.some(media => media.kind === "photo") ? "/customize" : "/booth");
           }

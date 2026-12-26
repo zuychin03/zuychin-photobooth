@@ -214,7 +214,7 @@ function NewRelayAccountPage() {
       <div className="page-body flex flex-1 flex-col gap-5">
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Section id="relay-layout-title" title="Layout" icon={LayoutGrid} tone="rose">
-            <LayoutPicker label="Layout" asynchronous layouts={DUO_LAYOUTS} value={layoutId} onChange={setLayoutId} />
+            <LayoutPicker label="Layout" layouts={DUO_LAYOUTS} value={layoutId} onChange={setLayoutId} />
           </Section>
 
           <Section id="relay-filter-title" title="Filter" icon={Sparkles} tone="rose">

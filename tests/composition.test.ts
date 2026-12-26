@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { composeStrip, stripToBlob, type ComposeInput, type ShotSet } from "../lib/compose";
-import { getFilter } from "../lib/filters";
+import { filterPixels, FILTERS, getFilter } from "../lib/filters";
 import { getLayout, LAYOUTS, layoutsForMembers, type Role, stripSize } from "../lib/layouts";
 import { immutableSource, installCanvasEnvironment, RecordingCanvas } from "./helpers/recording-canvas";
 
@@ -182,14 +182,37 @@ for (const supportsFilter of [true, false]) {
     const target = new RecordingCanvas({ supportsFilter });
     composeStrip(target.element, input);
 
-    assert.equal(target.context.draws[0].source, source);
-    assert.equal(target.context.draws[0].filter, supportsFilter ? getFilter("bw").css : undefined);
+    if (supportsFilter) {
+      assert.equal(target.context.draws[0].source, source);
+      assert.equal(target.context.draws[0].filter, getFilter("bw").css);
+    } else {
+      // Safari: the photo is drawn on its own first, and the filter is worked out pixel by pixel.
+      const { context } = target.context.draws[0].source as RecordingCanvas;
+      assert.equal(context.draws[0].source, source);
+      const [red, green, blue, alpha] = context.pixels[0];
+      assert(red === green && green === blue && red > 40 && red < 80, `dark red turns grey, not ${context.pixels[0]}`);
+      assert.equal(alpha, 255);
+      assert.deepEqual(target.context.draws[0].coordinates, [28, 28, 480, 320]);
+    }
     assert.equal(target.context.texts.at(-1)?.text, "Our photo");
     assert.equal(target.context.texts.at(-1)?.filter, supportsFilter ? "none" : undefined);
     assert.equal(target.context.fills[0].filter, supportsFilter ? "none" : undefined);
     assert.deepEqual([source.width, source.height], [1200, 800]);
   });
 }
+
+test("a filtered photo is as sharp as the strip it's on, whatever its size, without canvas filters", (t) => {
+  installCanvasEnvironment(t, { supportsFilter: false });
+  const input = inputFor("strip4", { A: [immutableSource(1200, 800)] }); input.style.filterId = "bw";
+  for (const [scale, read] of [[2, [0, 0, 960, 640]], [0.5, [0, 0, 240, 160]], [1.3, [0, 0, 625, 417]]] as const) {
+    const target = new RecordingCanvas({ supportsFilter: false }); composeStrip(target.element, input, scale);
+    const [{ source, coordinates: [x, y, width, height] }] = target.context.draws, { context } = source as RecordingCanvas;
+    assert.deepEqual(context.reads[0], read, `at ${scale}x`); assert.deepEqual(context.transforms.at(-1), { kind: "scale", values: [scale, scale] });
+    // It lands on whole pixels, because anything in between would blur it again.
+    for (const edge of [x, y, x + width, y + height]) assert(Math.abs(edge * scale - Math.round(edge * scale)) < 1e-9, `${edge} at ${scale}x`);
+    assert(x <= 28 && y <= 28 && x + width >= 508 && y + height >= 348);
+  }
+});
 
 test("Together falls back to original photos when cutouts or a known scene are missing", (t) => {
   installCanvasEnvironment(t);
@@ -274,4 +297,17 @@ for (const fixture of layoutFixtures) {
 test("PNG export failure rejects without claiming a downloadable file", async (t) => {
   installCanvasEnvironment(t, { blobResult: null });
   await assert.rejects(stripToBlob(inputFor()), /export failed/);
+});
+
+test("a filter without help from the canvas gives the colours the specification asks for", () => {
+  // Worked out by hand from https://www.w3.org/TR/filter-effects-1/
+  const colour = (css: string, ...rgb: number[]) => { const pixels = new Uint8ClampedArray([...rgb, 200]); filterPixels(pixels, css); assert.equal(pixels[3], 200); return [...pixels.slice(0, 3)]; };
+  assert.deepEqual(colour("none", 10, 20, 30), [10, 20, 30]);
+  assert.deepEqual(colour("grayscale(1)", 255, 0, 0), [54, 54, 54]);
+  assert.deepEqual(colour("sepia(1)", 100, 100, 100), [135, 120, 94]);
+  assert.deepEqual(colour("saturate(0)", 0, 255, 0), [182, 182, 182]);
+  assert.deepEqual(colour("hue-rotate(180deg)", 255, 0, 0), [0, 109, 109]);
+  assert.deepEqual(colour("brightness(2)", 100, 200, 0), [200, 255, 0]);
+  assert.deepEqual(colour("contrast(0)", 0, 90, 255), [128, 128, 128]);
+  for (const filter of FILTERS) if (filter.id !== "none") assert.notDeepEqual(colour(filter.css, 120, 40, 20), [120, 40, 20], `${filter.name} does something`);
 });

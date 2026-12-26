@@ -23,8 +23,8 @@ test("V3 layouts reach each flow by people count and legacy rooms keep the V2 ca
   assert.deepEqual(layoutCategories(LAYOUTS.filter(item => item.mode === "solo")), ["strips", "grids", "feature", "wide", "single"]);
   assert.deepEqual(layoutCategories(LAYOUTS.filter(item => item.mode === "duo")), ["strips", "grids", "wide", "together"]);
   assert.equal(layoutMeta(LAYOUTS.find(item => item.id === "polaroid")!), "1 photo");
-  assert.equal(layoutMeta(LAYOUTS.find(item => item.id === "quad-grid")!), "1 round");
-  assert.equal(layoutMeta(LAYOUTS.find(item => item.id === "duo-grid")!, true), "2 photos each");
+  assert.equal(layoutMeta(LAYOUTS.find(item => item.id === "quad-grid")!), "1 photo each");
+  assert.equal(layoutMeta(LAYOUTS.find(item => item.id === "duo-grid")!), "2 photos each");
 });
 
 test("every shared V3 layout becomes a challenge design inside the server's slot and source limits", () => {

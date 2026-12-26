@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { EventPostcardComposer } from "@/components/events/EventPostcardComposer";
 import { renderRoomPostcard, roomPostcardPlan } from "@/lib/rtc/postcard-render";
@@ -11,7 +11,8 @@ export function RoomPostcard({ controller, disabled, databaseName, onBusyChange 
   const { user } = useAuth(), life = useRef<AbortController | null>(null);
   let plan: ReturnType<typeof roomPostcardPlan> | null = null, problem: string | null = null;
   try { plan = roomPostcardPlan(controller.getSnapshot()); } catch (error) { problem = error instanceof Error ? error.message : "The full set of photos isn't available yet."; }
-  const fingerprint = plan?.fingerprint;
+  const fingerprint = plan?.fingerprint, [startedWith, setStartedWith] = useState<string | null>(null);
+  const report = useCallback((busy: boolean) => { if (busy && fingerprint) setStartedWith(fingerprint); onBusyChange(busy); }, [fingerprint, onBusyChange]);
   useEffect(() => {
     life.current = new AbortController();
     const hide = () => { life.current?.abort(); if (!document.hidden) life.current = new AbortController(); };
@@ -29,6 +30,7 @@ export function RoomPostcard({ controller, disabled, databaseName, onBusyChange 
   };
   return <div>
     {plan.design.look.sceneId && <p className="notice">This postcard uses everyone&apos;s original photos side by side, without the Together scene.</p>}
-    <EventPostcardComposer key={fingerprint} source={plan.source} design={plan.design} render={render} assertSourceActive={assertActive} disabled={disabled} onBusyChange={onBusyChange} />
+    {startedWith && startedWith !== fingerprint && <p role="status" className="notice mt-4">The photos or design changed. Open the postcard again to use the latest ones.</p>}
+    <EventPostcardComposer key={fingerprint} source={plan.source} design={plan.design} render={render} assertSourceActive={assertActive} disabled={disabled} onBusyChange={report} />
   </div>;
 }

@@ -18,7 +18,7 @@ function fixture() {
     if ((records.get(value.key)?.version ?? null) !== expected) throw new Error("metadata conflict");
     if (failAcknowledgement && !value.pending) { failAcknowledgement = false; throw new Error("injected acknowledgement failure"); }
     records.set(value.key, structuredClone(value));
-  }, close() {} });
+  }, list: async prefix => [...records.values()].filter(record => record.key.startsWith(prefix)).map(record => structuredClone(record)), close() {} });
   const repository = (): ProjectRepository => ({ scope: binding.scope, close() {}, list: async () => [], load: async id => { const value = projects.get(id); return value ? { id, kind: "current", readOnly: false, project: structuredClone(value.project), revision: value.project.revision, media: new Map(value.media), checkpoint: null } as LoadedProject : null; }, save: async (input, media, expected) => {
     await beforeSave?.(); const previous = projects.get(input.id);
     if ((previous?.project.revision ?? null) !== expected) throw new Error("project CAS conflict");
@@ -37,8 +37,8 @@ async function prepared(f = fixture(), fireAt = Date.now() - 1000) {
   await store.prepareRound(capture, recipe);
   return { f, store, draft, recipe, capture };
 }
-async function captionCommit(current: RecipeCommit) {
-  const recipe = { ...current.recipe, editor: { ...current.recipe.editor, caption: "Saved together" } };
+async function captionCommit(current: RecipeCommit, caption = "Saved together") {
+  const recipe = { ...current.recipe, editor: { ...current.recipe.editor, caption } };
   return { ...current, revision: current.revision + 1, proposalId: crypto.randomUUID(), authorId: MEMBER_A, recipe, recipeHash: await hashRecipe(recipe) };
 }
 
@@ -89,10 +89,10 @@ test("round frames persist at capture ID, preserve out-of-order slots and reject
 test("collaborative finishing retains capture recipe identity and immutable originals", async () => {
   const { store, capture, recipe } = await prepared();
   await store.saveFrame({ capture, role: "A", shotIndex: 0, blob: png() });
-  const next = await captionCommit(recipe); await store.saveRecipe(next); const round = await store.updateRoundRecipe(CAPTURE_ID, next);
+  const next = await captionCommit(recipe); await store.saveRecipe(next); const round = (await store.updateRoundRecipe(CAPTURE_ID, next))!;
   assert.equal(round.project.editor.caption, "Saved together"); assert.equal(round.initialRecipeHash, recipe.recipeHash); assert.equal(round.capture.recipeHash, capture.recipeHash); assert.equal(round.recipe.recipeHash, next.recipeHash);
   assert.equal(round.project.media.length, 1); assert.equal(round.project.capture.requiredShots, capture.shotIds.length);
-  assert.equal((await store.updateRoundRecipe(CAPTURE_ID, next)).project.revision, round.project.revision);
+  assert.equal((await store.updateRoundRecipe(CAPTURE_ID, next))!.project.revision, round.project.revision);
   await store.close();
 });
 
@@ -110,6 +110,11 @@ test("interrupted metadata acknowledgement reconciles only the exact committed p
   await store.close(); const reopened = f.open(); const loaded = await reopened.loadDraft(roster());
   assert.equal(loaded.recipe?.recipeHash, next.recipeHash); assert.equal(loaded.project.editor.caption, next.recipe.editor.caption);
   assert([...f.records.values()].every(record => record.pending === null)); await reopened.close();
+});
+
+test("a photo for a round that was deleted in My projects counts as taken, so the sender stops waiting", async () => {
+  const { f, store, capture } = await prepared(); f.projects.delete(CAPTURE_ID);
+  await store.saveFrame({ capture, role: "B", shotIndex: 0, blob: png() }); assert(!f.projects.has(CAPTURE_ID)); assert.equal(await store.loadRound(CAPTURE_ID), null); await store.close();
 });
 
 test("simultaneous frame writers cannot overwrite a concurrent project revision", async () => {
@@ -176,4 +181,49 @@ test("only explicit host snapshot acceptance crosses a revision gap and preserve
   assert.equal(saved.draft.recipe?.revision, 8); assert.equal(saved.round?.recipe.revision, 8); assert.equal(saved.round?.initialRecipeHash, recipe.recipeHash); assert.equal(saved.round?.project.media.length, 1);
   const retry = await store.acceptHostSnapshot(commit, CAPTURE_ID); assert.equal(retry.round?.project.revision, saved.round?.project.revision);
   await store.close();
+});
+
+test("declining someone keeps the design, and the next round can still be saved", async () => {
+  const { f, store, recipe, draft, capture } = await prepared(), next = await captionCommit(recipe); await store.saveRecipe(next);
+  const later = { ...roster(), rosterRevision: 2 }, same = await store.loadDraft(later); assert.equal(same.project.id, draft.project.id); assert.equal(same.recipe?.recipeHash, next.recipeHash);
+  const round = await store.prepareRound({ ...capture, captureId: crypto.randomUUID(), rosterRevision: 2, recipeHash: next.recipeHash }, next); assert.equal(round.project.editor.caption, "Saved together"); await store.close();
+  const reopened = f.open(); assert.equal((await reopened.loadDraft({ ...roster(), rosterRevision: 3 })).recipe?.recipeHash, next.recipeHash); await reopened.close();
+});
+
+test("a design deleted in My projects is made again from the room's own copy", async () => {
+  const { f, store, recipe, draft, capture } = await prepared(), next = await captionCommit(recipe), last = await captionCommit(next);
+  f.projects.delete(draft.project.id); assert.equal((await store.saveRecipe(next)).project.editor.caption, "Saved together"); assert.equal(f.projects.get(draft.project.id)!.project.revision, 1);
+  f.projects.delete(draft.project.id); assert.equal((await store.prepareRound({ ...capture, captureId: crypto.randomUUID(), recipeHash: next.recipeHash }, next)).project.editor.caption, "Saved together");
+  f.setFault(); await assert.rejects(store.saveRecipe(last), /acknowledgement/); f.projects.delete(draft.project.id); await store.close();
+  const reopened = f.open(), again = await reopened.loadDraft(roster()); assert.equal(again.recipe?.revision, last.revision); assert.equal(again.project.id, draft.project.id); assert(f.projects.has(draft.project.id)); await reopened.close();
+});
+
+test("a round deleted in My projects is gone from the room, and the design can still change", async () => {
+  const { f, store, recipe } = await prepared(), next = await captionCommit(recipe); f.projects.delete(CAPTURE_ID);
+  assert.equal(await store.loadRound(CAPTURE_ID), null); await store.saveRecipe(next); assert.equal(await store.updateRoundRecipe(CAPTURE_ID, next), null);
+  const saved = await store.acceptHostSnapshot({ ...await captionCommit(next), revision: 8 }, CAPTURE_ID); assert.equal(saved.draft.recipe?.revision, 8); assert.equal(saved.round, null); assert(!f.projects.has(CAPTURE_ID)); await store.close();
+});
+
+test("a change to a round that didn't finish saving is finished when the round is next used", async () => {
+  for (const use of ["open", "photo"]) {
+    const { f, store, recipe, capture } = await prepared(), next = await captionCommit(recipe); await store.saveRecipe(next);
+    f.setFault(); await assert.rejects(store.updateRoundRecipe(CAPTURE_ID, next), /acknowledgement/); await store.close(); const reopened = f.open();
+    if (use === "photo") await reopened.saveFrame({ capture, role: "A", shotIndex: 0, blob: png() });
+    const round = await reopened.loadRound(CAPTURE_ID); assert.equal(round?.project.editor.caption, "Saved together"); assert.equal(round?.project.media.length, use === "photo" ? 1 : 0); await reopened.close();
+  }
+});
+
+test("the last round with photos is found after a cancelled one, but only with the same people", async () => {
+  const { f, store, recipe, capture } = await prepared(); assert.equal(await store.lastRound(), null, "nobody's photo is in it yet");
+  await store.saveFrame({ capture, role: "B", shotIndex: 1, blob: png() }); await store.prepareRound({ ...capture, captureId: crypto.randomUUID(), fireAt: capture.fireAt + 60000 }, recipe);
+  const last = await store.lastRound(); assert.equal(last?.capture.captureId, CAPTURE_ID); assert.equal(last?.project.media.length, 1); await store.close();
+  const reopened = f.open(); await reopened.loadDraft({ ...roster(), rosterRevision: 2, members: roster().members.slice(0, 1) }); assert.equal((await reopened.lastRound())?.participants.length, 2, "the page needs to know who took it"); await reopened.close();
+});
+
+test("a round that missed a design, because the page closed before it was saved there too, catches up", async () => {
+  const { f, store, recipe } = await prepared(), missed = await captionCommit(recipe); await store.saveRecipe(missed); await store.close();
+  const reopened = f.open(); await reopened.loadDraft(roster()); assert.equal((await reopened.loadRound(CAPTURE_ID))?.project.editor.caption, recipe.recipe.editor.caption);
+  const latest = await captionCommit(missed, "Later still"); await reopened.saveRecipe(latest); assert.equal((await reopened.updateRoundRecipe(CAPTURE_ID, latest))?.project.editor.caption, "Later still");
+  // Only with the design that the group already has.
+  await assert.rejects(reopened.updateRoundRecipe(CAPTURE_ID, { ...await captionCommit(latest, "Never checked"), revision: 9 }), /recovery/); assert.equal((await reopened.loadRound(CAPTURE_ID))?.project.editor.caption, "Later still"); await reopened.close();
 });

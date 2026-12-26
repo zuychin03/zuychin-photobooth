@@ -7,7 +7,7 @@ import { ArrowRight, Clock3 } from "lucide-react";
 import { Section } from "@/components/ui/Section";
 import { useAuth } from "@/lib/auth";
 import { useBoothSession } from "@/lib/session";
-import { loadRecentProjects, type RecentProject } from "@/lib/projects/recent";
+import { loadRecentProjects, projectToEdit, type RecentProject } from "@/lib/projects/recent";
 
 export function RecentProjects() {
   const { user, loading } = useAuth();
@@ -28,7 +28,7 @@ function RecentProjectList({ ownerId, authLoading }: { ownerId: string | null; a
     if (working.current || !active.current || authLoading || row.scope.kind === "account" && row.scope.ownerId !== ownerId) return;
     working.current = true; setBusy(row.key); setError(false);
     try {
-      const project = await session.openProject(row.id, row.scope);
+      const project = await session.openProject(await projectToEdit(row.id, row.scope), row.scope);
       if (!active.current) return;
       router.push(project.media.some(media => media.kind === "photo") ? "/customize" : "/booth");
     } catch { if (active.current) setError(true); }

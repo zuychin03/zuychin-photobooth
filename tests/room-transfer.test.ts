@@ -78,3 +78,20 @@ test("an outgoing slot retry rejects changed bytes, identity metadata and extend
   await assert.rejects(retainOutgoing(journal, { ...manifest, id: crypto.randomUUID(), sha256: await transferHash(new Uint8Array(await changed.arrayBuffer())) }, changed), /slot_conflict/);
   assert.equal(entries.size, 1); assert.equal((await journal.get(manifest.id))?.manifest.sha256, manifest.sha256);
 });
+test("photos from the next round wait their turn when a slow link is still busy with the last one", async () => {
+  const { journal } = memoryJournal(), { manifest, bytes } = await fixture(10), asked: string[] = [], saved: string[] = [];
+  const items = Array.from({ length: 6 }, (_, index) => ({ ...manifest, id: crypto.randomUUID(), shotId: `shot-${index}` })), ids = items.map(item => item.id);
+  const peer = new PeerTransfers({ peerId: MEMBER_A, journal, wire: { control: (type, payload) => { if (type === "transfer-missing") asked.push((payload as { id: string }).id); }, binary() {}, writable: async () => {} },
+    authorise: async () => {}, inspect: async () => info, commit: async item => { if (item.id === ids[1]) throw new Error("quota"); saved.push(item.id); }, onProgress() {}, onIncomplete() {} });
+  try {
+    for (const item of items) await peer.receiveOffer(item);
+    assert.deepEqual(asked, ids.slice(0, 4));
+    for (const id of ids) { for (let i = 0; i < 20 && !asked.includes(id); i++) await new Promise(resolve => setImmediate(resolve)); await peer.receiveChunk(encodeChunk(id, 0, bytes)).catch(error => assert.match(String(error), /quota/)); }
+    assert.deepEqual(saved, ids.filter((_, index) => index !== 1));
+  } finally { peer.close(); }
+});
+test("a device whose own clock is ahead still takes photos, because the room's clock decides when they expire", async () => {
+  const { journal } = memoryJournal(), { manifest } = await fixture(10), controls: string[] = [];
+  const peer = new PeerTransfers({ peerId: MEMBER_A, journal, wire: { control: type => { controls.push(type); }, binary() {}, writable: async () => {} }, authorise: async () => {}, commit: async () => {}, onProgress() {}, onIncomplete() {} });
+  try { await peer.receiveOffer({ ...manifest, expiresAt: Date.now() - 1000 }); assert.deepEqual(controls, ["transfer-missing"]); } finally { peer.close(); }
+});

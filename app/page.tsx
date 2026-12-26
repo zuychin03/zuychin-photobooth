@@ -6,7 +6,7 @@ import { Camera, Heart, ArrowRight } from "lucide-react";
 import { StripMockup } from "@/components/StripMockup";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { RecentProjects } from "@/components/RecentProjects";
-import { isValidRoomCode, newRoomCode, normalizeRoomCode } from "@/lib/room-code";
+import { isValidRoomCode, newRoomCode, roomCodeInput } from "@/lib/room-code";
 import { isV2RoomCode, roomV2Url } from "@/lib/rtc/entry-v2";
 import { useLocalRelease } from "@/components/ReleaseMode";
 
@@ -56,7 +56,7 @@ export default function Home() {
                 <input
                   value={joinCode}
                   onChange={(e) => {
-                    setJoinCode(normalizeRoomCode(e.target.value));
+                    setJoinCode(roomCodeInput(e.target.value));
                     setJoinError(false);
                   }}
                   onKeyDown={(e) => e.key === "Enter" && joinRoom()}

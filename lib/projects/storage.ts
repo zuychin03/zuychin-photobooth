@@ -14,7 +14,9 @@ export interface ProjectCheckpoint { rawJson: string; revision: number; media: M
 export type LoadedProject = ({ kind: "current"; readOnly: false; project: PhotoProject } | { kind: "unsupported" | "corrupt"; readOnly: true; rawJson: string }) & {
   id: string; revision: number; media: Map<string, Blob>; checkpoint: ProjectCheckpoint | null;
 };
-export interface ProjectListItem { id: string; name: string; revision: number; updatedAt: string | null; readOnly: boolean }
+export interface ProjectListItem { id: string; name: string; revision: number; updatedAt: string | null; readOnly: boolean; photos?: number }
+// Made by a room, but without a photo to pick up: its draft design, or a round that was cancelled before the first one.
+export const isEmptyRound = (item: ProjectListItem) => item.photos === 0 && (item.name === "Room photos" || item.id.startsWith("room-draft-"));
 export class ProjectStorageError extends Error {
   constructor(readonly code: "unavailable" | "blocked" | "closed" | "conflict" | "scope" | "missing" | "readonly" | "media" | "timeout", message: string) { super(message); this.name = "ProjectStorageError"; }
 }
@@ -118,7 +120,7 @@ export async function openProjectRepository(scope: ProjectScope, options: { inde
     scope: Object.freeze({ ...scope }), close,
     list: () => transact("readonly", (tx, request, finish) => {
       request(tx.objectStore("projects").index("scopeKey").getAll(scoped), (records: StoredProject[]) => finish(records.map(record => {
-        try { const project = readCurrent(record); return { id: record.id, name: project.name, revision: record.revision, updatedAt: project.updatedAt, readOnly: false }; }
+        try { const project = readCurrent(record); return { id: record.id, name: project.name, revision: record.revision, updatedAt: project.updatedAt, readOnly: false, photos: project.media.filter(media => media.kind === "photo").length }; }
         catch { return { id: record.id, name: "Unknown project", revision: record.revision, updatedAt: null, readOnly: true }; }
       }).sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))));
     }),
